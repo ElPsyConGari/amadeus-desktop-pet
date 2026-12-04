@@ -1,0 +1,11 @@
+# Public source preview: explicitly allow distributable files only.
+*
+!/.gitignore
+!/README.md
+!/LICENSE.md
+!/src/
+!/src/*.cs
+!/probes/
+!/probes/*.cs
+!/tools/
+!/tools/build.ps1
