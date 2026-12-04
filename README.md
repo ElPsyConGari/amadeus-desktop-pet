@@ -1,26 +1,47 @@
-# Amadeus · 红莉栖桌宠
+# Amadeus  牧濑红莉栖桌宠
 
-一个以《命运石之门》牧濑红莉栖为主角的非官方 Windows 桌宠，基于 Mate Engine 制作。
+基于开源项目 Mate Engine 做的。有些地方按自己的喜好做了一些修改
+
+声明：本项目为非盈利同人作品，纯为爱发电做着玩的，仅爱好者交流使用，不用于商业用途。《命运石之门》及牧濑红莉栖相关版权归原作者 / 版权方所有。
 
 **[下载 Windows 试玩版（双击运行）](https://github.com/ElPsyConGari/amadeus-desktop-pet/releases/latest/download/Amadeus-Kurisu-Windows-x64.exe)** · [所有版本](https://github.com/ElPsyConGari/amadeus-desktop-pet/releases)
 
-**作者的实机演示**　[B 站视频一](https://www.bilibili.com/video/BV1H4kHzpEAt/) · [B 站视频二](https://www.bilibili.com/video/BV18J15zREbQ/)
+**实机演示视频**　[B 站视频一](https://www.bilibili.com/video/BV1H4kHzpEAt/) · [B 站视频二](https://www.bilibili.com/video/BV18J15zREbQ/)
 
-红莉栖会坐在任务栏上，摊开笔记本打字。鼠标停在她身边，她会抬头看一眼，再接着工作。长按头顶可以摸头，轻轻向外拖脸颊，她会眯起一只眼，松手后脸颊回弹。动作菜单里可以让她抱胸、竖拇指或打盹，打盹时轻碰就能叫醒她。
 
-### 怎么玩
+### 介绍
+好像也没啥介绍的，就一些普通的互动，表情动作，还有换装，四肢可以移动，具体见演示视频
 
-1. 在 64 位 Windows 10 或 11 上，下载上面的 EXE，双击打开。首次会从 Mate Engine 官方下载约 **831 MB**，请预留约 **3 GB** 磁盘空间。以后再打开可以离线玩。
-2. 看到红莉栖后，**右键点她**打开菜单。试试给她一台笔记本、换上女仆装，或让她抱胸打盹。
-3. 想和她打字聊天，可以从任务栏打开启动器，点 **启用本地 AI 聊天**。这会另外下载约 **4.68 GB**。完成后退出并重新启动桌宠，双击角色打开聊天。
+如果你没准备看源码啥的，只想试用一下这个桌宠
+那下载上面的 Windows 试玩版，双击运行即可，不需要下载源码或配置开发环境。首次启动会自动下载所需的引擎资源（约 831 MB），等待初始化完成就可以使用了。
 
-如果引擎下载中断，重新打开启动器可以续传。也可以从 [Mate Engine 官方发布页](https://github.com/shinyflvre/Mate-Engine/releases/tag/Public-Release-X3.3.0) 下载 `Public.Release.X3.3.0-HOTFIX-1.zip`，把 ZIP 原样放在启动器旁边，再双击启动器。
+。。。要对互动功能作说明吗。。。
+鼠标左键点桌宠是互动，右键可以打开菜单，大概这样，再右键一下就可以关掉菜单了
+各种按钮的功能，就自己看看吧
+然后如果你要退出桌宠：（以防有人不太懂，还是做一下说明）
+1.点击 Windows 任务栏右下角的隐藏图标箭头（输入法左边那个小箭头），找到桌宠启动器图标（Mate Engine），右键选择退出（最下面那行字）
+2.右键桌宠-三个点-设置-点右上角那个叉
 
-<details>
-<summary>开发者说明与源码</summary>
+之后准备加上对话功能，现在暂时还没搞这方面
 
-### 从哪里读起
+### 其他说明
 
+**本地 AI 聊天**
+
+如果你在任务栏的启动器中找到「启用本地 AI 聊天」，它会提示你下载所需资源（约 4.68 GB）
+但这个我还没做好，别下，目前角色设定和对话体验都不太行
+后续有时间会慢慢折腾和完善，等做得像样一点再开放orz
+
+
+**下载问题**
+
+如果首次启动时引擎下载中断，重新打开启动器即可继续下载。
+
+如果一直下载失败，也可以尝试手动下载：Mate Engine 官方发布页 中的 Public.Release.X3.3.0-HOTFIX-1.zip。下载后不用解压，直接放在启动器旁边，再双击启动器即可。
+
+### 代码
+
+下面列出了一些主要功能对应的源码，想了解具体实现的话可以直接查看。
 | 想了解的互动 | 对应源码 |
 | --- | --- |
 | 鼠标靠近、点击、摸头与捏脸 | [互动入口](src/AmadeusCompanion.cs) · [脸颊形变](src/ChibiCheekPinch.cs) |
@@ -30,26 +51,48 @@
 
 ### 在 Windows 上编译
 
-1. 安装 .NET 9 SDK（本项目验证过 9.0.305），打开 PowerShell。
-2. 从 [Mate Engine 官方发布页](https://github.com/shinyflvre/Mate-Engine/releases/tag/Public-Release-X3.3.0) 下载 `Public.Release.X3.3.0-HOTFIX-1.zip`，解压到新的目录。
-3. 在本仓库根目录运行下面的命令，把示例路径换成包含 `MateEngineX.exe` 的目录。
+1.安装 .NET 9 SDK（本项目使用 9.0.305 进行过验证），然后打开 PowerShell。
 
-```powershell
+2.从 Mate Engine 官方发布页 下载 Public.Release.X3.3.0-HOTFIX-1.zip，解压到一个单独的目录。
+
+3.在本仓库根目录运行下面的命令，将示例路径替换为实际的引擎目录（即包含 MateEngineX.exe 的目录）。
+
 .\tools\build.ps1 -EngineRoot 'D:\Apps\MateEngine'
-```
 
-编译器会检查上游两个程序集的版本指纹，把交互代码和实机检查代码编译为 `AmadeusDesk.dll`。产物位于脚本打印的 `build` 子目录。此模式可验证源码和上游接口，未嵌入角色美术。脚本始终将输出写到仓库内的独立构建目录。
+运行脚本后，会先检查上游两个程序集的版本指纹。检查通过后，将交互代码和实机检查代码编译为 AmadeusDesk.dll。编译产物位于脚本输出的 build 子目录中。
 
-开发者自备配套素材时，可额外指定素材目录和 [Mono.Cecil 0.11.6](https://www.nuget.org/packages/Mono.Cecil/0.11.6) 的 `lib/net40/Mono.Cecil.dll`。此模式会嵌入贴图并生成集成所需的三个程序集。美术目录需包含 `kurisu-complexion.png`、`wardrobe-icons.png`、`desk-props.png`、`expression-icons.png`、`action-icons.png` 和 `expression-marks.png`。
+这种编译方式主要用于验证源码和上游接口，不会嵌入角色美术素材。脚本会将所有输出写入仓库内独立的构建目录。
 
-```powershell
+如果有配套的美术素材，还可以指定素材目录，以及 Mono.Cecil 0.11.6 中的 lib/net40/Mono.Cecil.dll，进行完整的集成编译：
+
 .\tools\build.ps1 -EngineRoot 'D:\Apps\MateEngine' -ArtworkDirectory 'D:\Art\Kurisu' -CecilPath 'D:\Dev\Mono.Cecil\lib\net40\Mono.Cecil.dll'
-```
+
+美术素材目录需要包含以下文件：
+
+kurisu-complexion.png
+
+wardrobe-icons.png
+
+desk-props.png
+
+expression-icons.png
+
+action-icons.png
+
+expression-marks.png
+
+这种方式会将贴图嵌入，并生成集成所需的三个程序集。
 
 ### 项目与署名
 
 桌宠引擎来自 Shiny（Johnson Jason）及 Mate Engine 贡献者。本项目在它之上制作了红莉栖的鼠标互动、姿势、道具、换装菜单和测试代码，集成代码按所用版本的上游许可发布。角色与作品权利归原权利人。本项目为非官方同人制作。[Mate Engine](https://github.com/shinyflvre/Mate-Engine) · [许可原文](LICENSE.md)
 
 Windows 启动器使用系统自带的 .NET Framework 4.8。维护者可用 `python tools/package.py --help` 查看打包参数。程序、模型和个人配置保存在 `%LOCALAPPDATA%\AmadeusDesktopPet`。退出桌宠和启动器后可删除该目录卸载，个人设置和聊天记录也会随之删除。
+
+（以下是碎碎念）
+个人很喜欢命运石之门的牧濑红莉栖，为数不多喜欢的女角色，为此做了这个桌宠。
+其实本来准备做成类似于amadeus那样稍微成熟点的形象，，，但没找到合适的建模，就整了个q版的，建模比较粗糙，期末周过完了慢慢优化吧
+可能做的还很不成熟，希望可以得到一些评价和建议。。。
+（结束）
 
 </details>
