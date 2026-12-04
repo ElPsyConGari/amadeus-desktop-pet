@@ -1,0 +1,9 @@
+Amadeus · 红莉栖桌宠 — Windows 免费同人试玩版
+角色人物与作品 STEINS;GATE 的权利归原权利人。本项目为非官方同人制作。
+本发布包向玩家提供 Q 版成品模型，供个人非商业桌宠使用。保留署名；未授予独立再分发模型的许可。
+Mate Engine — Shiny / Johnson Jason and contributors. 运行时从原发布页取得，随附许可见 MateEngine-LICENSE.md。
+https://github.com/shinyflvre/Mate-Engine/releases/tag/Public-Release-X3.3.0
+Mono.Cecil — Jb Evain and contributors, MIT. 见 Mono.Cecil.LICENSE.txt。
+本地聊天可选，模型由 Qwen 发布，Apache License 2.0。
+https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF
+源码与作者的演示视频：https://github.com/ElPsyConGari/amadeus-desktop-pet

@@ -1,0 +1,13 @@
+{
+  "settingsVersion": 1, "tutorialDone": true, "selectedLocaleCode": "zh",
+  "windowSizeState": 0, "avatarSize": 0.5, "fpsLimit": 45, "isTopmost": true,
+  "enableMouseTracking": true, "headBlend": 0.9, "eyeBlend": 1.0, "spineBlend": 0.5,
+  "enableHandHolding": true, "enableWindowSitting": true, "enableIK": true,
+  "idleSwitchTime": 6.5, "idleTransitionTime": 0.85, "enableLocomotion": false,
+  "enableRandomAvatar": false, "enableRandomMessages": false, "startWithWindows": false,
+  "enableDiscordRPC": false, "enableMinecraftMessages": false, "enableFeedSystem": false,
+  "enableDancing": false, "enableDanceSwitch": false, "enableParticles": false,
+  "bigScreenScreenSaverEnabled": false, "graphicsQualityLevel": 1,
+  "alarmsEnabled": true, "alarms": [], "timers": [], "contextLength": 4096,
+  "petVolume": 0, "effectsVolume": 1, "menuVolume": 1
+}

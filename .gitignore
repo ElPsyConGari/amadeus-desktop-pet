@@ -9,3 +9,10 @@
 !/probes/*.cs
 !/tools/
 !/tools/build.ps1
+!/tools/package.py
+!/launcher/
+!/launcher/*.cs
+!/launcher/Amadeus.txt
+!/launcher/defaults.json
+!/launcher/NOTICE.txt
+!/launcher/Mono.Cecil.LICENSE.txt

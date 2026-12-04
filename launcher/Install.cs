@@ -1,0 +1,185 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Web.Script.Serialization;
+
+internal sealed class Install
+{
+    public readonly string Root;
+    readonly string offline;
+    readonly JavaScriptSerializer json = new JavaScriptSerializer();
+    const string EngineName = "Public.Release.X3.3.0-HOTFIX-1.zip";
+    const string EngineUrl = "https://github.com/shinyflvre/Mate-Engine/releases/download/Public-Release-X3.3.0/" + EngineName;
+    const string EngineHash = "BE7F41F0882DBA35AFE46D508D20D6D73BC188DC5884D7A5287CF956287A360C";
+    const string ModelName = "qwen2.5-coder-7b-instruct-q4_k_m.gguf";
+    const string ModelUrl = "https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF/resolve/13fb94bfda8c8cf22497dc57b78f391a9acb426a/" + ModelName;
+    const string ChatHash = "509287F78CB4D4CF6B3843734733B914B2C158E43E22A7F4BF5E963800894D3C";
+    string Runtime { get { return Path.Combine(Root, "runtime-0.1.0"); }}
+    string Profile { get { return Path.Combine(Root, "profile"); }}
+    string Player { get { return Path.Combine(Runtime, "MateEngineX.exe"); }}
+    string Avatar { get { return Path.Combine(Runtime, "Amadeus", "Kurisu.vrm"); }}
+    string Model { get { return Path.Combine(Root, "models", ModelName); }}
+    public bool Ready { get { return File.Exists(Player) && File.Exists(Avatar) && File.Exists(Path.Combine(Runtime,"ready")); }}
+    public bool ChatReady { get { return File.Exists(Model) && File.Exists(Path.Combine(Profile,"local-model.json")); }}
+    public Install(string root, string offlineDirectory) {Root=root; offline=offlineDirectory;}
+
+    static void Write(string path, string value) {
+        var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        File.WriteAllText(tmp, value, new UTF8Encoding(false));
+        if(File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
+    }
+
+    static void Verify(string path, string expected) {
+        using(var input = File.OpenRead(path))
+        using(var hash = SHA256.Create()) {
+            var value = BitConverter.ToString(hash.ComputeHash(input)).Replace("-","");
+            if(!value.Equals(expected,StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("文件校验失败，请重新下载 " + Path.GetFileName(path));
+        }
+    }
+
+    string Fetch(string name, string url, string hash, string label, Action<string,int> report) {
+        string adjacent = Path.Combine(offline, name);
+        string cache = Path.Combine(Root, "downloads");
+        Directory.CreateDirectory(cache);
+        bool external = File.Exists(adjacent);
+        string file = external ? adjacent : Path.Combine(cache,name);
+        if (!File.Exists(file)) {
+            string partial = file + ".part";
+            report(label, 0);
+            long offset = File.Exists(partial) ? new FileInfo(partial).Length : 0;
+            HttpWebResponse response;
+            try { response = Download(url, offset); }
+            catch(WebException error) {
+                var http = error.Response as HttpWebResponse;
+                if(http == null || http.StatusCode != HttpStatusCode.RequestedRangeNotSatisfiable || offset == 0) throw;
+                http.Dispose(); offset=0; response=Download(url,0);
+            }
+            using(response)
+            using(var src = response.GetResponseStream())
+            using(var dst = new FileStream(partial,response.StatusCode==HttpStatusCode.PartialContent ? FileMode.Append : FileMode.Create,FileAccess.Write,FileShare.None)) {
+                long count=dst.Position, total=response.ContentLength>0 ? count+response.ContentLength : -1;
+                var buffer=new byte[128*1024]; int last=-2, read;
+                while((read=src.Read(buffer,0,buffer.Length))>0) {
+                    dst.Write(buffer,0,read); count+=read;
+                    int percent=total>0 ? (int)(count*100/total) : -1;
+                    if(percent!=last) {report(label+(percent<0 ? "" : " · "+percent+"%"),percent);last=percent;}
+                }
+            }
+            report("正在校验下载文件…",-1);
+            try { Verify(partial,hash); } catch(InvalidDataException) { File.Delete(partial); throw; }
+            File.Move(partial,file);
+        } else {
+            report("正在校验 "+name+"…",-1);
+            try { Verify(file,hash); } catch (InvalidDataException) { if(!external) File.Delete(file); throw; }
+        }
+        return file;
+    }
+
+    static HttpWebResponse Download(string url,long offset) {
+        var request = (HttpWebRequest)WebRequest.Create(url);
+        request.UserAgent="Amadeus-Desktop-Pet/0.1.0"; request.Timeout=45000; request.ReadWriteTimeout=90000;
+        if(offset>0) request.AddRange(offset);
+        return (HttpWebResponse)request.GetResponse();
+    }
+
+    public void Prepare(Action<string,int> report) {
+        Directory.CreateDirectory(Root);
+        if (!Ready) {
+            var archive=Fetch(EngineName,EngineUrl,EngineHash,"首次准备：从 Mate Engine 官方下载（约 831 MB）",report);
+            report("正在解压引擎、安装红莉栖…",-1);
+            string stage=Path.Combine(Root, "staging-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(stage);
+            try {
+                ZipFile.ExtractToDirectory(archive,stage);
+                string pack=Path.Combine(stage,"Amadeus"); Directory.CreateDirectory(pack);
+                using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Amadeus.Payload"))
+                using(var zip=new ZipArchive(stream,ZipArchiveMode.Read)) {
+                    foreach(var entry in zip.Entries) {
+                        if(entry.FullName != Path.GetFileName(entry.FullName) || entry.FullName=="." || entry.FullName=="..")
+                            throw new InvalidDataException("安装包中的文件名无效。");
+                        entry.ExtractToFile(Path.Combine(pack,entry.FullName));
+                    }
+                }
+                string managed=Path.Combine(stage,"MateEngineX_Data","Managed");
+                string extension=Path.Combine(managed,"AmadeusDesk.dll");
+                File.Copy(Path.Combine(pack,"AmadeusDesk.dll"),extension);
+                string assembly=Path.Combine(managed,"Assembly-CSharp.dll");
+                string chat=Path.Combine(managed,"undream.llmunity.Runtime.dll");
+                Wire(pack,managed,assembly,extension,assembly+".new");
+                Wire(pack,chat,chat+".new",extension);
+                File.Replace(assembly+".new",assembly,null); File.Replace(chat+".new",chat,null);
+                WriteManager(stage,false);
+                File.WriteAllText(Path.Combine(stage,"ready"),"0.1.0");
+                if(!Directory.Exists(Runtime)) Directory.Move(stage,Runtime);
+                else if(!Ready) {
+                    string previous=Path.Combine(Root,"previous-"+Guid.NewGuid().ToString("N"));
+                    Directory.Move(Runtime,previous);
+                    try {Directory.Move(stage,Runtime);} catch {Directory.Move(previous,Runtime);throw;}
+                }
+            } finally { if(Directory.Exists(stage))Directory.Delete(stage,true); }
+        }
+        Directory.CreateDirectory(Profile);
+        string payload=Path.Combine(Runtime,"Amadeus");
+        foreach(string name in new[]{"DrPepper.png","Amadeus.txt"}) {
+            string target=Path.Combine(Profile,name);
+            if(!File.Exists(target)) File.Copy(Path.Combine(payload,name),target);
+        }
+        string settings=Path.Combine(Profile,"settings.json");
+        if(!File.Exists(settings)) {
+            var defaults=json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(payload,"defaults.json")));
+            defaults["selectedModelPath"]=Avatar;
+            Write(settings,json.Serialize(defaults));
+        }
+    }
+
+    static void Wire(string pack,params string[] args) {
+        var start=new ProcessStartInfo(Path.Combine(pack,"WireAmadeus.exe"),String.Join(" ",args.Select(Quote))) {
+            UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=pack,RedirectStandardError=true
+        };
+        using(var child=Process.Start(start)) {
+            string error=child.StandardError.ReadToEnd(); child.WaitForExit();
+            if(child.ExitCode!=0) throw new InvalidDataException("安装互动模块失败。"+error);
+        }
+    }
+    static string Quote(string path) { return "\""+path+"\""; }
+
+    void WriteManager(string dir,bool enabled) {
+        string target=Path.Combine(dir,"MateEngineX_Data","StreamingAssets","LLMManager.json");
+        var entries=new List<object>();
+        if(enabled) entries.Add(new {label="Amadeus local chat",filename=Model,path=Model,lora=false,chatTemplate="chatml",
+            url="",embeddingOnly=false,embeddingLength=3584,includeInBuild=true,contextLength=32768});
+        Write(target,json.Serialize(new {downloadOnStart=false,modelEntries=entries,debugMode=0,fullLlamaLib=true}));
+    }
+
+    public void EnableChat(Action<string,int> report) {
+        Directory.CreateDirectory(Path.GetDirectoryName(Model));
+        if(!File.Exists(Model)) {
+            string source=Fetch(ModelName,ModelUrl,ChatHash,"正在下载本地聊天模型（约 4.68 GB）",report);
+            if(Path.GetDirectoryName(source).Equals(Path.Combine(Root,"downloads"),StringComparison.OrdinalIgnoreCase))
+                File.Move(source,Model);
+            else File.Copy(source,Model);
+        }
+        WriteManager(Runtime,true);
+        Write(Path.Combine(Profile,"local-model.json"),json.Serialize(new {file=Model,template="chatml"}));
+    }
+
+    public void StartPet() {
+        foreach(var p in Process.GetProcessesByName("MateEngineX")) {
+            using(p) {
+                try { if(String.Equals(p.MainModule.FileName,Player,StringComparison.OrdinalIgnoreCase)) return; }
+                catch(System.ComponentModel.Win32Exception) {} catch(InvalidOperationException) {}
+            }
+        }
+        Process.Start(new ProcessStartInfo(Player,"--datadir "+Quote(Profile)+" -logFile "+Quote(Path.Combine(Root,"player.log"))) {
+            UseShellExecute=false,WorkingDirectory=Runtime
+        });
+    }
+}
