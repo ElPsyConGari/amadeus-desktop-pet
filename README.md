@@ -15,6 +15,7 @@
 如果你没准备看源码啥的，只想试用一下这个桌宠
 
 那下载上面的 Windows 试玩版，双击运行即可，不需要下载源码或配置开发环境。首次启动会自动下载所需的引擎资源（约 831 MB），等待初始化完成就可以使用了。
+> 首次启动提示“远程主机强迫关闭了一个现有的连接”时，可以请朋友把[官方引擎 ZIP（约 831 MB）](https://github.com/shinyflvre/Mate-Engine/releases/download/Public-Release-X3.3.0/Public.Release.X3.3.0-HOTFIX-1.zip) 发给你，保留原名、不用解压，和试玩版 EXE 放在同一个文件夹，再双击 EXE 就能离线启动。
 
 。。。要对互动功能作说明吗。。。
 
