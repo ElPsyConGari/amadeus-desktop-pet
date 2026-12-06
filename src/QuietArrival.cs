@@ -49,12 +49,64 @@ public sealed class QuietArrival : MonoBehaviour
                handler.avatarAnimator && handler.avatarAnimator.GetComponent<QuietArrival>();
     }
 
+    static string DefaultAvatarPath()
+    {
+        string root = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+        string installed = Path.Combine(root, "Amadeus", "Kurisu.vrm");
+        if (File.Exists(installed)) return installed;
+        string workspace = Path.GetFullPath(Path.Combine(root, "..", "avatar", "Kurisu-wardrobe.vrm"));
+        return File.Exists(workspace) ? workspace : null;
+    }
+
+    public static bool ResetToKurisu(VRMLoader loader)
+    {
+        string path = DefaultAvatarPath();
+        if (path == null) return false;
+        var settings = SaveLoadHandler.Instance;
+        if (settings && settings.data != null) {
+            settings.data.enableRandomAvatar = false;
+            settings.data.enableWindowSitting = true;
+            settings.data.selectedModelPath = path;
+            settings.SaveToDisk();
+        }
+        loader.LoadVRM(path);
+        return true;
+    }
+
+    public static bool ShowBundledLibrary(AvatarLibraryMenu menu, List<AvatarLibraryMenu.AvatarEntry> entries,
+        Action<GameObject,AvatarLibraryMenu.AvatarEntry> setup)
+    {
+        string path = DefaultAvatarPath();
+        if (path == null || !menu.contentParent || !menu.avatarItemPrefab) return false;
+        var entry = entries?.Find(e => e != null && string.Equals(e.filePath, path, StringComparison.OrdinalIgnoreCase));
+        if (entry == null) entry = new AvatarLibraryMenu.AvatarEntry {
+            filePath = path, displayName = "Amadeus | Chibi Kurisu", author = "ElPsyConGari / Amadeus desktop pet project",
+            version = "1.15", fileType = "VRM1.X"
+        };
+        foreach (Transform child in menu.contentParent) {
+            child.gameObject.SetActive(false);
+            Destroy(child.gameObject);
+        }
+        var row = Instantiate(menu.avatarItemPrefab, menu.contentParent);
+        setup(row, entry);
+        foreach (string control in new[] { "Remove", "Upload", "UploadBar", "NSFW" }) {
+            var part = row.transform.Find(control);
+            if (part) part.gameObject.SetActive(false);
+        }
+        if (entry.polygonCount == 0) {
+            var polygons = row.transform.Find("Polygons");
+            if (polygons) polygons.gameObject.SetActive(false);
+        }
+        return true;
+    }
+
     public static void BeginLoad(VRMLoader loader, string path)
     {
         if (!loader || !loader.mainModel || !loader.mainModel.activeInHierarchy || string.IsNullOrEmpty(path)) return;
         string selected = Path.GetFullPath(path);
         string models = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "Q版"));
-        if (!File.Exists(selected) || !(string.Equals(selected, Path.Combine(models, "净眼外拉版", "红莉栖-Q版白大褂.vrm"), StringComparison.OrdinalIgnoreCase) ||
+        if (!File.Exists(selected) || !(string.Equals(selected, DefaultAvatarPath(), StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(selected, Path.Combine(models, "净眼外拉版", "红莉栖-Q版白大褂.vrm"), StringComparison.OrdinalIgnoreCase) ||
             string.Equals(selected, Path.Combine(models, "捏脸弧睫版", "红莉栖-Q版白大褂.vrm"), StringComparison.OrdinalIgnoreCase) ||
             string.Equals(selected, Path.Combine(models, "提起发梢版", "红莉栖-Q版白大褂.vrm"), StringComparison.OrdinalIgnoreCase) ||
             string.Equals(selected, Path.Combine(models, "自然眨眼版", "红莉栖-Q版白大褂.vrm"), StringComparison.OrdinalIgnoreCase))) return;

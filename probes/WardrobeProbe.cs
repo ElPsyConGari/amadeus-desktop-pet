@@ -12,7 +12,8 @@ public static partial class AmadeusProbe
     static readonly bool MaidCheck=Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-maid-check")>=0;
     public static readonly bool UtilitiesCheck=Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-utilities-check")>=0;
     static readonly bool ActionsCheck=Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-actions-check")>=0;
-    public static readonly bool WardrobeCheck=Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-wardrobe-check")>=0 || MaidCheck || RotationCheck || UtilitiesCheck || ActionsCheck;
+    static readonly bool ResetCheck=Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-reset-check")>=0;
+    public static readonly bool WardrobeCheck=Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-wardrobe-check")>=0 || MaidCheck || RotationCheck || UtilitiesCheck || ActionsCheck || ResetCheck;
     static bool driveHem,holdHem;
     static Vector2 hemDesktop;
     public static void HemInput(ref bool carried,ref Vector2 desktop){
@@ -403,6 +404,11 @@ public static partial class AmadeusProbe
         result["noHeldIcon"]=!GameObject.Find(isOutfit ? "Held outfit":"Held prop");
     }
     public static IEnumerator CheckWardrobe(AmadeusCompanion c){
+        if(ResetCheck){
+            var loader=UnityEngine.Object.FindFirstObjectByType<VRMLoader>();
+            if(!resetStarted && loader){resetStarted=true;loader.StartCoroutine(CheckReset(loader));}
+            yield break;
+        }
         if(ActionsCheck){yield return CheckActionMenu(c);yield break;}
         if(UtilitiesCheck){yield return CheckUtilities(c);yield break;}
         if(RotationCheck){yield return CheckRotation(c);yield break;}

@@ -279,15 +279,14 @@ internal sealed class ChibiFaceEmotes
                         delta[i]=inv.MultiplyVector(FromDelta(next-p));
                     }
                 }
-                if(kind==ChibiReactionKind.SideEye || kind==ChibiReactionKind.Unimpressed){
-                    // The imported gaze stops at a 16 mm shift. Allow a
-                    // stronger glance within the painted opening, narrowing
-                    // the iris slightly in profile and retaining its glint.
-                    bool cold=kind==ChibiReactionKind.SideEye;
+                if(kind==ChibiReactionKind.SideEye){
+                    // Only the deliberate side-eye adds an iris accent. During
+                    // a head pat the viewer gaze already positions the iris on
+                    // the curved face beneath the partially lowered lash.
                     foreach(int i in irises){
                         var p=points[i];var next=p;
                         float fromAxis=p.x-Mathf.Sign(p.x)*.199f;
-                        next.x+=(cold?.020f:.009f)-fromAxis*(cold?.15f:.07f);
+                        next.x+=.020f-fromAxis*.15f;
                         next.z+=Depth(next)-Depth(p);
                         delta[i]=inv.MultiplyVector(FromDelta(next-p));
                     }

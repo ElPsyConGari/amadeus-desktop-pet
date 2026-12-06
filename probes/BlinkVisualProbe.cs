@@ -86,6 +86,11 @@ public static partial class AmadeusProbe
                 cam.Render();
                 return Read(region);
             }
+            public Texture2D WithoutFacialSkin(Rect region) {
+                var face=root.GetComponentsInChildren<MeshRenderer>().Single(r=>r.name.StartsWith("Face ·"));
+                face.enabled=false;
+                try{return Render(region);}finally{face.enabled=true;}
+            }
             // Only touch the baked test mesh. Give the same camera, lights and
             // cheek pose a continuous face surface under the closed lash.
             public Texture2D BareFaceUnderLash(Rect region, Material[] materials) {
@@ -106,6 +111,42 @@ public static partial class AmadeusProbe
                 } finally {RenderTexture.active=prev;}
             }
             public void Dispose(){root.SetActive(false);cam.targetTexture=null;RenderTexture.ReleaseTemporary(target);foreach(var m in copies)UnityEngine.Object.Destroy(m);UnityEngine.Object.Destroy(root);}
+        }
+        public JObject PatCoverage(string phase) {
+            var region=Region();
+            using(var frozen=new Frozen(owner,eye)){
+                pictures[phase]=frozen.Render(region);
+                var shader=Shader.Find("Unlit/Color");
+                var mask=(Material[])original.Clone();
+                Material skinID=new Material(shader){color=Color.red};
+                var face=frozen.eye.transform.parent.GetComponentsInChildren<MeshRenderer>().Single(r=>r.name.StartsWith("Face ·"));
+                face.sharedMaterial=skinID;
+                for(int i=0;i<mask.Length;i++){
+                    if(tagged[i]==original[i])continue;
+                    bool iris=original[i].name.StartsWith("Violet irises");
+                    bool sclera=original[i].name.StartsWith("Warm porcelain sclera");
+                    mask[i]=new Material(shader){color=iris?Color.magenta:sclera?Color.green:Color.blue};
+                }
+                frozen.eye.sharedMaterials=mask;
+                var full=frozen.Render(region);var bare=frozen.WithoutFacialSkin(region);
+                try{
+                    var shown=full.GetPixels32();var expected=bare.GetPixels32();
+                    int hidden=0,paint=0;
+                    for(int i=0;i<shown.Length;i++){
+                        if(!EyePaint(expected[i]))continue;
+                        paint++;
+                        var p=shown[i];
+                        if(p.r>200 && p.b<30 && p.g<30)hidden++;
+                    }
+                    return new JObject{{"paintPx",paint},{"coveredByFacePx",hidden},{"blinkWeight",Blink}};
+                }finally{
+                    UnityEngine.Object.Destroy(full);UnityEngine.Object.Destroy(bare);UnityEngine.Object.Destroy(skinID);
+                    for(int i=0;i<mask.Length;i++)if(mask[i]!=original[i])UnityEngine.Object.Destroy(mask[i]);
+                }
+            }
+        }
+        static bool EyePaint(Color32 p){
+            return p.a>100 && (p.g>p.r+60 && p.g>p.b+60 || p.b>p.g+60 && (p.r>p.g+60 || p.b>p.r+60));
         }
         public JObject Take(string phase,bool baseline=false) {
             var saved=corrections.Select(eye.GetBlendShapeWeight).ToArray();

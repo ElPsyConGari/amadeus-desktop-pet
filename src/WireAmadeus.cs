@@ -6,6 +6,36 @@ using Mono.Cecil.Cil;
 
 class WireAmadeus
 {
+    static void LinkDefaultAvatar(ModuleDefinition mod,AssemblyDefinition helper) {
+        var reset=mod.GetType("VRMLoader").Methods.Single(m=>m.Name=="ResetModel");
+        var choose=helper.MainModule.GetType("QuietArrival").Methods.Single(m=>m.Name=="ResetToKurisu");
+        LinkBundledLibrary(mod,helper);
+        if(reset.Body.Instructions.Any(i=>(i.Operand as MethodReference)?.FullName==choose.FullName))return;
+        var il=reset.Body.GetILProcessor();var original=reset.Body.Instructions[0];
+        il.InsertBefore(original,il.Create(OpCodes.Ldarg_0));
+        il.InsertBefore(original,il.Create(OpCodes.Call,mod.ImportReference(choose)));
+        il.InsertBefore(original,il.Create(OpCodes.Brfalse,original));
+        il.InsertBefore(original,il.Create(OpCodes.Ret));
+    }
+    static void LinkBundledLibrary(ModuleDefinition mod,AssemblyDefinition helper) {
+        var library=mod.GetType("AvatarLibraryMenu");
+        var refresh=library.Methods.Single(m=>m.Name=="RefreshUI");
+        var render=helper.MainModule.GetType("QuietArrival").Methods.Single(m=>m.Name=="ShowBundledLibrary");
+        var callback=new MethodReference(".ctor",mod.TypeSystem.Void,mod.ImportReference(render.Parameters[2].ParameterType)){HasThis=true};
+        callback.Parameters.Add(new ParameterDefinition(mod.TypeSystem.Object));
+        callback.Parameters.Add(new ParameterDefinition(mod.TypeSystem.IntPtr));
+        var il=refresh.Body.GetILProcessor();
+        var first=refresh.Body.Instructions[0];
+        il.InsertBefore(first,il.Create(OpCodes.Ldarg_0));
+        il.InsertBefore(first,il.Create(OpCodes.Ldarg_0));
+        il.InsertBefore(first,il.Create(OpCodes.Ldfld,library.Fields.Single(f=>f.Name=="avatarEntries")));
+        il.InsertBefore(first,il.Create(OpCodes.Ldarg_0));
+        il.InsertBefore(first,il.Create(OpCodes.Ldftn,library.Methods.Single(m=>m.Name=="SetupAvatarItem")));
+        il.InsertBefore(first,il.Create(OpCodes.Newobj,callback));
+        il.InsertBefore(first,il.Create(OpCodes.Call,mod.ImportReference(render)));
+        il.InsertBefore(first,il.Create(OpCodes.Brfalse,first));
+        il.InsertBefore(first,il.Create(OpCodes.Ret));
+    }
     static void LinkEdgePeek(ModuleDefinition mod,AssemblyDefinition helper){
         var handler=mod.GetType("AvatarHideHandler");
         var update=handler.Methods.Single(m=>m.Name=="Update");
@@ -179,6 +209,10 @@ class WireAmadeus
         using(var engine=AssemblyDefinition.ReadAssembly(args[1],opts))
         using(var helper=AssemblyDefinition.ReadAssembly(args[2],opts)) {
             var mod=engine.MainModule;
+            LinkDefaultAvatar(mod,helper);
+            if(args.Length==5 && args[4]=="--reset-only"){
+                engine.Write(args[3]);return;
+            }
             LinkFraming(mod,helper);
             LinkEdgePeek(mod,helper);
             LinkStroll(mod,helper);

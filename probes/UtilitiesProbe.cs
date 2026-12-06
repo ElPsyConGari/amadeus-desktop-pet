@@ -102,4 +102,51 @@ public static partial class AmadeusProbe
         yield return UtilitiesSession(c,result);
         File.WriteAllText(file,result.ToString());Application.Quit();
     }
+    static bool resetStarted;
+    static IEnumerator CheckReset(VRMLoader loader){
+        var result=new JObject{{"passed",false}};
+        string report=Path.Combine(Output,"reset-check.json");
+        File.WriteAllText(report,result.ToString());
+        yield return new WaitForSecondsRealtime(1.5f);
+        var host=Object.FindObjectsByType<MenuActions>(FindObjectsInactive.Exclude,FindObjectsSortMode.None)
+            .First(h=>h.enabled && h.radialMenuObject && h.radialMenuObject.activeInHierarchy);
+        yield return OpenUtilities(host.radialMenuObject.GetComponent<Xamin.CircleSelector>());
+        result["openedSettings"]=ClickLightingButton(UtilityTile("settings"));
+        yield return new WaitForSecondsRealtime(.5f);
+        var handler=Object.FindObjectsByType<SettingsHandlerButtons>(FindObjectsInactive.Include,FindObjectsSortMode.None)
+            .First(h=>h.resetButton && h.vrmLoader==loader);
+        var data=SaveLoadHandler.Instance.data;
+        loader.ActivateDefaultModel();
+        yield return new WaitForSecondsRealtime(.4f);
+        result["stockVisible"]=loader.mainModel.activeInHierarchy && string.IsNullOrEmpty(data.selectedModelPath);
+        data.enableMouseTracking=false;
+        result["clickedReset"]=ClickLightingButton(handler.resetButton);
+        if(!(bool)result["clickedReset"] && handler.resetButton.isActiveAndEnabled){
+            handler.resetButton.OnPointerClick(new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current));
+            result["clickedReset"]=true;
+        }
+        var timeout=Time.realtimeSinceStartup+18f;
+        while(Time.realtimeSinceStartup<timeout && (loader.mainModel.activeInHierarchy || !AmadeusCompanion.Current || !AmadeusCompanion.Current.Vrm))
+            yield return null;
+        var pet=AmadeusCompanion.Current;
+        string expected=Path.GetFullPath(Path.Combine(Application.dataPath,"..","Amadeus","Kurisu.vrm"));
+        var saved=JObject.Parse(File.ReadAllText(Path.Combine(PetChatProfile.DirectoryPath,"settings.json")));
+        result["model"]=pet && pet.Vrm ? pet.Vrm.Vrm.Meta.Name : "";
+        result["savedModel"]=(string)saved["selectedModelPath"];
+        result["trackingReset"]=data.enableMouseTracking;
+        result["windowSittingAfterReset"]=(bool?)saved["enableWindowSitting"]==true;
+        var library=Object.FindObjectsByType<AvatarLibraryMenu>(FindObjectsInactive.Include,FindObjectsSortMode.None)
+            .First(l=>l.avatarItemPrefab && l.contentParent);
+        library.ReloadAvatars();
+        yield return null;
+        var rows=library.contentParent.Cast<Transform>().Where(t=>t.gameObject.activeSelf).ToArray();
+        result["libraryRows"]=rows.Length;
+        result["libraryTitle"]=rows.Length==1 ? rows[0].Find("Title").GetComponent<TMPro.TMP_Text>().text : "";
+        result["passed"]=(bool)result["stockVisible"] && (bool)result["clickedReset"] && data.enableMouseTracking &&
+            (bool)result["windowSittingAfterReset"] && rows.Length==1 &&
+            ((string)result["libraryTitle"]).Contains("Amadeus | Chibi Kurisu") &&
+            !loader.mainModel.activeInHierarchy && (string)result["model"]=="Amadeus | Chibi Kurisu" &&
+            string.Equals((string)result["savedModel"],expected,System.StringComparison.OrdinalIgnoreCase);
+        File.WriteAllText(report,result.ToString());Application.Quit();
+    }
 }

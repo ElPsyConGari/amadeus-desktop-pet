@@ -172,6 +172,31 @@ public static partial class AmadeusProbe
             bool patOff=c.PresentedFace==ChibiReactionKind.None && blush.Weight<.015f;
             report["headpat"]=new JObject{{"active",patted},{"tint",patTint},{"subtleLocalColor",subtle},{"unimpressedMouth",patLip},{"settled",patOff}};ok &=patted && patOff;
 
+            var corners=new JArray();report["stationaryHairPress"]=corners;
+            foreach(int angle in new[]{0,-28,28,-45,45}){
+                c.Turntable.SetYaw(angle);
+                yield return new WaitForSecondsRealtime(.45f);
+                Vector2 target=c.Eyes+new Vector2(Mathf.Sign(angle)*.045f,angle==0?.16f:.085f)*c.Height;
+                DetailPhase(target,Vector2.zero,true);
+                yield return new WaitForSecondsRealtime(.85f);
+                yield return new WaitForEndOfFrame();
+                while(Time.unscaledTime-TrackingField(c,"blinkAt")<.32f)yield return new WaitForEndOfFrame();
+                var row=new JObject{{"angle",angle},{"pat",PatOccurred(c) && HasSocialFace(c,ChibiReactionKind.Unimpressed)}};
+                foreach(string eye in new[]{"Gaze L","Gaze R"}){
+                    using(var sample=new EyePicture(c,skins.First(r=>r.name.StartsWith(eye)))){
+                        var coverage=sample.PatCoverage("hold-"+angle+"-"+eye);
+                        row[eye]=coverage;
+                        ok &= (int)coverage["paintPx"]>40 && (int)coverage["coveredByFacePx"]<=1;
+                    }
+                }
+                corners.Add(row);ok &=(bool)row["pat"];
+                DetailPhase(target,Vector2.zero,false);yield return new WaitForSecondsRealtime(1.1f);
+                row["released"]=c.PresentedFace==ChibiReactionKind.None && blush.Weight<.015f;
+                ok &=(bool)row["released"];
+            }
+            c.Turntable.SetYaw(0);
+            yield return new WaitForSecondsRealtime(.5f);
+
             float last=-10f;var pokes=new JArray();report["pokes"]=pokes;
             var complexionMaterial=skins.SelectMany(s=>s.sharedMaterials).First(m=>m && m.name.StartsWith("Complexion"));
             var leftEye=new PinchLidSample(c,"Gaze L",AmadeusCompanion.PinchWinkLeft);
