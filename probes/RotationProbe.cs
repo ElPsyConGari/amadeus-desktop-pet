@@ -76,9 +76,9 @@ public static partial class AmadeusProbe
             int original=light.Level;
             int step=original==8 ? -1 : 1;
             float yaw=c.Turntable.Yaw;
-            bool up=ClickLightingButton(step==1 ? appearance.Brighter : appearance.Dimmer) &&
+            bool up=TurnSlider(appearance.BrightnessSlider,(original+step)/8f) &&
                 light.Level==original+step && ChibiLighting.ReadLevel()==light.Level;
-            bool restored=ClickLightingButton(step==1 ? appearance.Dimmer : appearance.Brighter) && light.Level==original;
+            bool restored=TurnSlider(appearance.BrightnessSlider,original/8f) && light.Level==original;
             report["sharedBrightness"]=up && restored && Mathf.Abs(c.Turntable.Yaw-yaw)<.1f &&
                 appearance.BrightnessValue.text==(50+original*15)+"%" && appearance.AngleSlider.isActiveAndEnabled;
             yield return new WaitForEndOfFrame();

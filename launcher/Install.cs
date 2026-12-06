@@ -21,12 +21,15 @@ internal sealed class Install
     const string ModelName = "qwen2.5-coder-7b-instruct-q4_k_m.gguf";
     const string ModelUrl = "https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF/resolve/13fb94bfda8c8cf22497dc57b78f391a9acb426a/" + ModelName;
     const string ChatHash = "509287F78CB4D4CF6B3843734733B914B2C158E43E22A7F4BF5E963800894D3C";
+    const string PackageVersion = "0.1.1";
+    // Keep the runtime path stable: existing profiles point to this avatar.
     string Runtime { get { return Path.Combine(Root, "runtime-0.1.0"); }}
     string Profile { get { return Path.Combine(Root, "profile"); }}
     string Player { get { return Path.Combine(Runtime, "MateEngineX.exe"); }}
     string Avatar { get { return Path.Combine(Runtime, "Amadeus", "Kurisu.vrm"); }}
     string Model { get { return Path.Combine(Root, "models", ModelName); }}
-    public bool Ready { get { return File.Exists(Player) && File.Exists(Avatar) && File.Exists(Path.Combine(Runtime,"ready")); }}
+    bool Installed { get { return File.Exists(Player) && File.Exists(Avatar) && File.Exists(Path.Combine(Runtime,"ready")); }}
+    public bool Ready { get { return Installed && File.ReadAllText(Path.Combine(Runtime,"ready")).Trim() == PackageVersion; }}
     public bool ChatReady { get { return File.Exists(Model) && File.Exists(Path.Combine(Profile,"local-model.json")); }}
     public Install(string root, string offlineDirectory) {Root=root; offline=offlineDirectory;}
 
@@ -85,7 +88,7 @@ internal sealed class Install
 
     static HttpWebResponse Download(string url,long offset) {
         var request = (HttpWebRequest)WebRequest.Create(url);
-        request.UserAgent="Amadeus-Desktop-Pet/0.1.0"; request.Timeout=45000; request.ReadWriteTimeout=90000;
+        request.UserAgent="Amadeus-Desktop-Pet/0.1.1"; request.Timeout=45000; request.ReadWriteTimeout=90000;
         if(offset>0) request.AddRange(offset);
         return (HttpWebResponse)request.GetResponse();
     }
@@ -93,12 +96,24 @@ internal sealed class Install
     public void Prepare(Action<string,int> report) {
         Directory.CreateDirectory(Root);
         if (!Ready) {
+            bool upgrade=Installed;
+            if (upgrade && PetIsRunning())
+                throw new InvalidOperationException("请先从任务栏退出正在运行的红莉栖，再点启动完成更新。");
             var archive=Fetch(EngineName,EngineUrl,EngineHash,"首次准备：从 Mate Engine 官方下载（约 831 MB）",report);
             report("正在解压引擎、安装红莉栖…",-1);
             string stage=Path.Combine(Root, "staging-"+Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(stage);
             try {
-                ZipFile.ExtractToDirectory(archive,stage);
+                const string managedPath="MateEngineX_Data/Managed";
+                string managed=Path.Combine(stage,managedPath);
+                if (upgrade) {
+                    report("正在更新红莉栖和互动模块…",-1);
+                    Directory.CreateDirectory(managed);
+                    using(var zip=ZipFile.OpenRead(archive)) {
+                        foreach(var name in new[]{"Assembly-CSharp.dll","undream.llmunity.Runtime.dll"})
+                            zip.GetEntry(managedPath+"/"+name).ExtractToFile(Path.Combine(managed,name));
+                    }
+                } else ZipFile.ExtractToDirectory(archive,stage);
                 string pack=Path.Combine(stage,"Amadeus"); Directory.CreateDirectory(pack);
                 using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Amadeus.Payload"))
                 using(var zip=new ZipArchive(stream,ZipArchiveMode.Read)) {
@@ -108,18 +123,18 @@ internal sealed class Install
                         entry.ExtractToFile(Path.Combine(pack,entry.FullName));
                     }
                 }
-                string managed=Path.Combine(stage,"MateEngineX_Data","Managed");
                 string extension=Path.Combine(managed,"AmadeusDesk.dll");
                 File.Copy(Path.Combine(pack,"AmadeusDesk.dll"),extension);
                 string assembly=Path.Combine(managed,"Assembly-CSharp.dll");
                 string chat=Path.Combine(managed,"undream.llmunity.Runtime.dll");
-                Wire(pack,managed,assembly,extension,assembly+".new");
+                Wire(pack,upgrade ? Path.Combine(Runtime,managedPath) : managed,assembly,extension,assembly+".new");
                 Wire(pack,chat,chat+".new",extension);
                 File.Replace(assembly+".new",assembly,null); File.Replace(chat+".new",chat,null);
-                WriteManager(stage,false);
-                File.WriteAllText(Path.Combine(stage,"ready"),"0.1.0");
-                if(!Directory.Exists(Runtime)) Directory.Move(stage,Runtime);
-                else if(!Ready) {
+                File.WriteAllText(Path.Combine(stage,"ready"),PackageVersion);
+                if (!upgrade) WriteManager(stage,ChatReady);
+                if (upgrade) CommitUpgrade(stage,managedPath);
+                else if(!Directory.Exists(Runtime)) Directory.Move(stage,Runtime);
+                else {
                     string previous=Path.Combine(Root,"previous-"+Guid.NewGuid().ToString("N"));
                     Directory.Move(Runtime,previous);
                     try {Directory.Move(stage,Runtime);} catch {Directory.Move(previous,Runtime);throw;}
@@ -137,6 +152,34 @@ internal sealed class Install
             var defaults=json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(payload,"defaults.json")));
             defaults["selectedModelPath"]=Avatar;
             Write(settings,json.Serialize(defaults));
+        }
+    }
+
+    void CommitUpgrade(string stage,string managedPath) {
+        // Only launcher-owned files change. Publish the version marker last.
+        var paths=Directory.GetFiles(Path.Combine(stage,"Amadeus")).Select(f=>Path.Combine("Amadeus",Path.GetFileName(f)))
+            .Concat(new[]{"Assembly-CSharp.dll","undream.llmunity.Runtime.dll","AmadeusDesk.dll"}.Select(n=>Path.Combine(managedPath,n)))
+            .Concat(new[]{"ready"}).ToList();
+        var applied=new List<string>();
+        var backups=Path.Combine(stage,"backup");
+        try {
+            foreach(var name in paths) {
+                var next=Path.Combine(stage,name);
+                var target=Path.Combine(Runtime,name);
+                var backup=Path.Combine(backups,name);
+                Directory.CreateDirectory(Path.GetDirectoryName(backup));
+                if(File.Exists(target)) File.Replace(next,target,backup);
+                else File.Move(next,target);
+                applied.Add(name);
+            }
+        } catch {
+            for(int i=applied.Count-1;i>=0;i--) {
+                var target=Path.Combine(Runtime,applied[i]);
+                var backup=Path.Combine(backups,applied[i]);
+                if(File.Exists(backup)) File.Replace(backup,target,null);
+                else File.Delete(target);
+            }
+            throw;
         }
     }
 
@@ -171,13 +214,18 @@ internal sealed class Install
         Write(Path.Combine(Profile,"local-model.json"),json.Serialize(new {file=Model,template="chatml"}));
     }
 
-    public void StartPet() {
+    bool PetIsRunning() {
         foreach(var p in Process.GetProcessesByName("MateEngineX")) {
             using(p) {
-                try { if(String.Equals(p.MainModule.FileName,Player,StringComparison.OrdinalIgnoreCase)) return; }
+                try { if(String.Equals(p.MainModule.FileName,Player,StringComparison.OrdinalIgnoreCase)) return true; }
                 catch(System.ComponentModel.Win32Exception) {} catch(InvalidOperationException) {}
             }
         }
+        return false;
+    }
+
+    public void StartPet() {
+        if (PetIsRunning()) return;
         Process.Start(new ProcessStartInfo(Player,"--datadir "+Quote(Profile)+" -logFile "+Quote(Path.Combine(Root,"player.log"))) {
             UseShellExecute=false,WorkingDirectory=Runtime
         });

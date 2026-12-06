@@ -17,6 +17,22 @@ class WireAmadeus
         il.InsertBefore(first,il.Create(OpCodes.Brfalse,first));
         il.InsertBefore(first,il.Create(OpCodes.Ret));
     }
+    static void LinkStroll(ModuleDefinition mod,AssemblyDefinition helper) {
+        var mover=mod.GetType("AvatarLocomotionController");
+        var update=mover.Methods.Single(m=>m.Name=="Update");
+        var resume=update.Body.Instructions.Single(i=>i.OpCode==OpCodes.Call && ((MethodReference)i.Operand).Name=="ResolveBoundsRenderersSmart").Next;
+        var pause=helper.MainModule.GetType("AmadeusCompanion").Methods.Single(m=>m.Name=="PauseNativeStroll");
+        var il=update.Body.GetILProcessor();var done=il.Create(OpCodes.Ret);
+        il.InsertBefore(resume,il.Create(OpCodes.Ldarg_0));
+        il.InsertBefore(resume,il.Create(OpCodes.Call,mod.ImportReference(pause)));
+        il.InsertBefore(resume,il.Create(OpCodes.Brfalse,resume));
+        il.InsertBefore(resume,il.Create(OpCodes.Ldarg_0));
+        il.InsertBefore(resume,il.Create(OpCodes.Ldfld,mover.Fields.Single(f=>f.Name=="_walking")));
+        il.InsertBefore(resume,il.Create(OpCodes.Brfalse,done));
+        il.InsertBefore(resume,il.Create(OpCodes.Ldarg_0));
+        il.InsertBefore(resume,il.Create(OpCodes.Call,mover.Methods.Single(m=>m.Name=="StopWalking")));
+        il.InsertBefore(resume,done);
+    }
     static void LinkRestOcclusion(ModuleDefinition mod,AssemblyDefinition helper) {
         var windows=mod.GetType("AvatarWindowHandler");
         var sync=windows.Methods.Single(m=>m.Name=="UpdateOccluderQuadsFrameSync");
@@ -165,6 +181,7 @@ class WireAmadeus
             var mod=engine.MainModule;
             LinkFraming(mod,helper);
             LinkEdgePeek(mod,helper);
+            LinkStroll(mod,helper);
             LinkRestOcclusion(mod,helper);
             LinkLimbInput(mod,helper);
             LinkArrival(mod,helper);

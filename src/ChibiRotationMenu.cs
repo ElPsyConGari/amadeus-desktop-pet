@@ -9,8 +9,7 @@ internal sealed class ChibiRotationMenu : MonoBehaviour
     internal Slider AngleSlider { get; private set; }
     internal Button ResetButton { get; private set; }
     internal Button BackButton { get; private set; }
-    internal Button Dimmer { get; private set; }
-    internal Button Brighter { get; private set; }
+    internal Slider BrightnessSlider { get; private set; }
     internal Text BrightnessValue { get; private set; }
     internal bool TabOpen { get { return panel && panel.gameObject.activeInHierarchy; } }
     internal bool OwnsPointer { get { return TabOpen || Time.frameCount == closedFrame; } }
@@ -25,7 +24,7 @@ internal sealed class ChibiRotationMenu : MonoBehaviour
     Camera uiCamera;
     Text angleText;
     Font font;
-    Texture2D orbit, plate;
+    Texture2D orbit, plate, thumb;
     int openedFrame = -1, closedFrame = -1;
 
     internal void Bind(AmadeusCompanion companion){owner=companion;}
@@ -123,26 +122,30 @@ internal sealed class ChibiRotationMenu : MonoBehaviour
         });
         Surface(ChibiLighting.Node("Divider",panel,new Vector2(0,-18),new Vector2(190,1)),new Color32(88,78,96,255),false);
         lighting.SunIcon(ChibiLighting.Node("Sun",panel,new Vector2(-86,-47),new Vector2(25,25)),new Color32(255,217,157,255));
-        Dimmer=BrightnessButton(false,-42);
-        BrightnessValue=Label("Brightness",panel,new Vector2(16,-47),new Vector2(66,29),"",17);
-        Brighter=BrightnessButton(true,80);
-    }
-
-    Button BrightnessButton(bool increase,float x){
-        var button=ButtonAt(increase?"Brighter":"Dimmer",new Vector2(x,-47),new Vector2(40,32),
-            ()=>lighting.SetLevel(lighting.Level+(increase?1:-1),true));
-        var dash=ChibiLighting.Node("Minus",button.transform,Vector2.zero,new Vector2(13,2)).gameObject.AddComponent<Image>();
-        dash.raycastTarget=false;
-        if(increase){
-            var stem=ChibiLighting.Node("Plus",button.transform,Vector2.zero,new Vector2(2,13)).gameObject.AddComponent<Image>();
-            stem.raycastTarget=false;
+        BrightnessValue=Label("Brightness",panel,new Vector2(80,-47),new Vector2(51,30),"",15);
+        var row=ChibiLighting.Node("Brightness slider",panel,new Vector2(-10,-47),new Vector2(138,36));
+        row.gameObject.AddComponent<Image>().color=Color.clear;
+        BrightnessSlider=row.gameObject.AddComponent<Slider>();
+        BrightnessSlider.maxValue=8;BrightnessSlider.wholeNumbers=true;
+        var track=ChibiLighting.Node("Brightness track",row,Vector2.zero,new Vector2(118,8));
+        Surface(track,new Color32(95,89,107,255),false);
+        var fill=ChibiLighting.Node("Lit track",track,Vector2.zero,Vector2.zero);
+        fill.pivot=new Vector2(0,.5f);
+        Surface(fill,new Color32(132,159,246,255),false);BrightnessSlider.fillRect=fill;
+        for(int i=0;i<=8;i++){
+            var tick=ChibiLighting.Node("Level tick",row,new Vector2((i-4)*14.75f,0),new Vector2(2,2));
+            Surface(tick,new Color32(216,215,229,255),false);
         }
-        return button;
+        var slide=ChibiLighting.Node("Brightness travel",row,Vector2.zero,new Vector2(118,18));
+        var knob=ChibiLighting.Node("Brightness thumb",slide,Vector2.zero,new Vector2(18,0));
+        var image=knob.gameObject.AddComponent<RawImage>();
+        thumb=ChibiLighting.Plate(32,32,16);image.texture=thumb;image.raycastTarget=false;
+        BrightnessSlider.handleRect=knob;BrightnessSlider.targetGraphic=image;
+        BrightnessSlider.onValueChanged.AddListener(value=>lighting.SetLevel(Mathf.RoundToInt(value),true));
     }
     void RefreshBrightness(){
         BrightnessValue.text=(50+15*lighting.Level)+"%";
-        Dimmer.interactable=lighting.Level>0;
-        Brighter.interactable=lighting.Level<8;
+        BrightnessSlider.SetValueWithoutNotify(lighting.Level);
     }
 
     RawImage Surface(RectTransform rect,Color color,bool interactive){
@@ -197,6 +200,7 @@ internal sealed class ChibiRotationMenu : MonoBehaviour
         lighting=null;
         if(host && entry!=null)host.menuEntries.Remove(entry);
         if(panel)Destroy(panel.gameObject);
+        if(thumb)Destroy(thumb);
         entry=null;panel=null;
     }
     void OnDisable(){Close(false);}

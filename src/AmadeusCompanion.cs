@@ -6,7 +6,7 @@ using UniVRM10;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
-public sealed class AmadeusCompanion : MonoBehaviour
+public sealed partial class AmadeusCompanion : MonoBehaviour
 {
     public const string ModelName="Amadeus | Makise Kurisu";
     public const string ChibiModelName="Amadeus | Chibi Kurisu";
@@ -21,6 +21,8 @@ public sealed class AmadeusCompanion : MonoBehaviour
     ChibiExpressionMark expressionMark;
     internal ChibiLimbControl Limbs;
     internal ChibiWardrobe Wardrobe;
+    internal ChibiCatEars Ears;
+    bool earPressed;
     internal ChibiTurntable Turntable;
     internal ChibiRotationMenu RotationMenu;
     internal ChibiUtilitiesMenu UtilitiesMenu;
@@ -81,6 +83,8 @@ public sealed class AmadeusCompanion : MonoBehaviour
     int cheekPokes;
     bool wasCarried;
     float pickupAt=-10f,smileAt=-10f;
+    float wokeAt=-10f,peekAt=-10f;
+    int peekSide;
     bool pulledCheek;
     float cheekDepth;
     float pokeAt=-10f,pokeAvoidSign,blinkLeftWeight,blinkRightWeight;
@@ -109,10 +113,10 @@ public sealed class AmadeusCompanion : MonoBehaviour
     // it, but a background application must not punch a hole through the pet.
     public static int BackgroundOccluderLimit(int configured,Animator actor) {
         var c=Current;
-        if(c && c.chibi && actor && c.Actor==actor && actor.GetBool("isTaskbarSit") && actor.GetBool("isWindowSit"))return 0;
+        if(c && c.chibi && actor && c.Actor==actor && (actor.GetBool("isBigScreen") || (actor.GetBool("isTaskbarSit") && actor.GetBool("isWindowSit"))))return 0;
         return configured;
     }
-    internal bool BlocksBodyDrag(Vector2 point) {return MenuOwnsPointer || AtHead(point) || (Limbs!=null && Limbs.BlocksDrag(point));}
+    internal bool BlocksBodyDrag(Vector2 point) {return MenuOwnsPointer || earPressed || AtHead(point) || (Ears!=null && Ears.Hit(point)!=0) || (Limbs!=null && Limbs.BlocksDrag(point));}
     public static bool TryUpdate(Animator a,Camera cam,bool enabled,float headBlend,float eyeBlend) {
         if(!a || !a.isHuman || !cam) return false;
         var c=Current;
@@ -144,6 +148,7 @@ public sealed class AmadeusCompanion : MonoBehaviour
             hands=a.GetComponentsInChildren<SkinnedMeshRenderer>().FirstOrDefault(r=>r.name=="Little hands");
             if(hands && hands.sharedMesh)thumbShape=ShapeIndex(hands.sharedMesh,"Gesture Thumbs Up");
             Edge=new ChibiEdgePeek(this);
+            Ears=new ChibiCatEars(this);
             BindEyes(a);
             BindMouth(a);
             var keys=v.Runtime.Expression.ExpressionKeys;
@@ -423,6 +428,8 @@ public sealed class AmadeusCompanion : MonoBehaviour
         }
     }
     void OnDisable(){
+        StopVisit();nextVisit=0;ResetIdleLife();earPressed=false;if(Ears!=null)Ears.Reset();
+        peekSide=0;peekAt=wokeAt=-10f;
         PresentedFace=ChibiReactionKind.None;PresentedStrength=0f;pinchFaceWeight=0f;
         cheekPokes=0;pokeSide=0;pokeAt=patUntil=smileUntil=pickupAt=-10f;wasCarried=false;
         if(Edge!=null){Edge.RestorePose();Edge.Cancel();}
@@ -466,6 +473,8 @@ public sealed class AmadeusCompanion : MonoBehaviour
     // Choose a face independently of body and gaze. Pinching still owns one
     // eyelid, petting still looks at the viewer, and a sip keeps its own arms.
     void PresentFace(float now,float dt,bool resting,bool carried,float pat,bool acting){
+        int side=Edge==null ? 0 : Edge.Side;
+        if(side!=peekSide){peekSide=side;peekAt=side==0 ? -10f : now;}
         bool blocked=MenuOwnsPointer || chatOpening || MenuActions.IsMovementBlocked() || (Limbs!=null && Limbs.Active>=0);
         if(carried && !wasCarried && !blocked)pickupAt=now;
         wasCarried=carried;
@@ -494,9 +503,13 @@ public sealed class AmadeusCompanion : MonoBehaviour
             }else if(pokeSide!=0 && cheekPokes>=3 && !held && now-pokeAt<1.55f){
                 face=ChibiReactionKind.Glower;
                 strength=FaceMotion(now-pokeAt,0f,.16f,.92f,1.55f);
+            }else if(now-wokeAt<.79f){
+                face=ChibiReactionKind.Surprised;strength=.72f*FaceMotion(now-wokeAt,0f,.13f,.39f,.79f);
             }else if(!held && now<smileUntil){
                 face=ChibiReactionKind.Smile;
                 strength=FaceMotion(now-smileAt,0f,.13f,smileUntil-smileAt-.22f,smileUntil-smileAt);
+            }else if(side!=0 && !held && now-peekAt<2.65f){
+                face=ChibiReactionKind.Puzzled;strength=.65f*FaceMotion(now-peekAt,.06f,.33f,1.45f,2.65f);
             }
         }
         PresentedFace=strength>.001f ? face : ChibiReactionKind.None;
@@ -552,7 +565,20 @@ public sealed class AmadeusCompanion : MonoBehaviour
         if(AmadeusProbe.DriveMaidLook){cursor=AmadeusProbe.MaidLookPoint(this);down=pressed=upButton=false;}
         if(MenuOwnsPointer)down=pressed=upButton=false;
         if(down && Reactions!=null && Reactions.Kind==ChibiReactionKind.Doze && !WindowSeatMenu &&
-           (AtHead(cursor) || (Limbs!=null && Limbs.HitsAvatar(cursor))))Reactions.Play(ChibiReactionKind.None);
+           (AtHead(cursor) || (Limbs!=null && Limbs.HitsAvatar(cursor)))){
+            Reactions.Play(ChibiReactionKind.None);wokeAt=now;
+        }
+        if(Ears!=null){
+            if(down && !held && !WindowSeatMenu && (Limbs==null || Limbs.Active<0)){
+                int side=Ears.Hit(cursor);
+                if(side!=0){earPressed=true;Ears.Tap(side,now);}
+            }
+            Ears.Step(now);
+            if(earPressed){
+                if(upButton || !pressed)earPressed=false;
+                down=pressed=upButton=false;
+            }
+        }
         if(Limbs!=null) {
             bool canUseLimb=(!down && Limbs.Active<0) || (!MenuActions.IsMovementBlocked() && !ChatVisible());
             Limbs.Step(cursor,down,pressed,upButton,canUseLimb);
@@ -568,15 +594,13 @@ public sealed class AmadeusCompanion : MonoBehaviour
             bool available=resting && !held && (Limbs==null || Limbs.Active<0);
             var workGaze=new GazeTarget();
             bool maid=Wardrobe && Wardrobe.WearsMaid;
+            if(chibi)UpdateIdleLife(now,AmadeusProbe.SimulatingPointer ? cursor : DesktopPointer(),resting,state);
             bool attentionFree=available && Wardrobe && (maid || Wardrobe.ActiveProp==3) && !pressed &&
                 !MenuOwnsPointer && !chatOpening && !MenuActions.IsMovementBlocked() && View.WorldToScreenPoint(EyesWorld).z>0f;
-            if(attentionFree && now>=nextFocusChatCheck){
-                focusChatVisible=ChatVisible();nextFocusChatCheck=now+.15f;
-            }
-            attentionFree &= !focusChatVisible;
+            if(attentionFree)attentionFree=!HasChatFocus(now);
             if(attentionFree && enabled && Wardrobe.ActiveProp==3)workGaze=Evaluate(cursor);
             bool maidFree=maid && attentionFree && !upButton && !WindowSeatGesture && !ReclinedOnEdge &&
-                now-pokeAt>.65f && now>smileUntil && (Pinch==null || Pinch.Strength<.035f);
+                (Ears==null || Ears.Selected==0) && now-pokeAt>.65f && now>smileUntil && (Pinch==null || Pinch.Strength<.035f);
             Reactions.Step(now,available,cursor,workGaze,maidFree,maid && enabled && AtHead(cursor));
             if(hands && thumbShape>=0){
                 float weight=100f*Reactions.ThumbPose;
@@ -622,6 +646,7 @@ public sealed class AmadeusCompanion : MonoBehaviour
                 bool shaded=kind==ChibiReactionKind.Glower || kind==ChibiReactionKind.SideEye;
                 float blush=kind==ChibiReactionKind.Huffy ? .38f*PresentedStrength : acting ? Reactions.Blush : 0f;
                 float shade=shaded ? PresentedStrength : 0f;
+                if(Ears!=null)blush=Mathf.Max(blush,.32f*Ears.Attention);
                 patBlush.Step(resting ? Mathf.Max(pat,blush) : 0f,dt,strokes,shade);
             }
         }
@@ -634,6 +659,13 @@ public sealed class AmadeusCompanion : MonoBehaviour
         if(acting){
             headTarget=Mathf.Lerp(headTarget,Reactions.HeadYaw,Reactions.Strength);
             pitchTarget=Mathf.Lerp(pitchTarget,Reactions.HeadPitch,Reactions.Strength);
+        }
+        if(Ears!=null && Ears.Attention>0f){
+            var viewer=View.orthographic ? -View.transform.forward : (View.transform.position-EyesWorld).normalized;
+            var upAxis=View.transform.up;
+            float toward=-Mathf.Atan2(Vector3.Dot(Vector3.Cross(origin.forward,viewer),upAxis),Vector3.Dot(origin.forward,viewer))*GazeRange.DegreesPerRadian;
+            headTarget=Mathf.Lerp(headTarget,Mathf.Clamp(toward,-18f,18f),Ears.Attention);
+            pitchTarget=Mathf.Lerp(pitchTarget,1.3f,Ears.Attention);
         }
         yaw=Mathf.Lerp(yaw,headTarget,step);
         pitch=Mathf.Lerp(pitch,pitchTarget,step);
@@ -669,9 +701,10 @@ public sealed class AmadeusCompanion : MonoBehaviour
         }
         var look=Vrm.Runtime.LookAt;
         var direction=origin.forward+View.transform.right*Mathf.Tan(eyeYaw/GazeRange.DegreesPerRadian)+up*Mathf.Tan(eyePitch/GazeRange.DegreesPerRadian);
-        if(chibi && resting && pat>0){
+        float viewerLook=Mathf.Max(pat,Ears==null ? 0f : Ears.Attention);
+        if(chibi && resting && viewerLook>0){
             Vector3 viewer=View.orthographic ? -View.transform.forward : (View.transform.position-EyesWorld).normalized;
-            direction=Vector3.Lerp(direction.normalized,viewer,pat);
+            direction=Vector3.Lerp(direction.normalized,viewer,viewerLook);
         }
         var angles=look.CalculateYawPitchFromLookAtPosition(origin.position+direction.normalized);
         look.SetYawPitchManually(angles.Item1,angles.Item2);

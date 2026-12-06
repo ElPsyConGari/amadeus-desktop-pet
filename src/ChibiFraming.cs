@@ -1,9 +1,12 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Collections.Generic;
+using System.Linq;
 using Kirurobo;
 using UnityEngine;
 using UnityEngine.UI;
 
+[DefaultExecutionOrder(32000)]
 public sealed class ChibiFraming : MonoBehaviour
 {
     static ChibiFraming current;
@@ -15,7 +18,7 @@ public sealed class ChibiFraming : MonoBehaviour
     // The former view showed 1.48 model units across 2/3 of the monitor.
     // Scale that pixel density across the new window, retaining the shoulders.
     const float ModelUnitsPerDesktop=1.48f/(2f/3f)/1.6f;
-    const float WindowHeightFraction=.985f, TopMargin=-.035f, CrownAboveEyes=.78f;
+    const float WindowHeightFraction=.985f, TopMargin=.025f, CrownAboveEyes=.78f;
 
     struct WindowRect { public int left, top, right, bottom; }
     [DllImport("user32.dll")]
@@ -24,8 +27,58 @@ public sealed class ChibiFraming : MonoBehaviour
     static extern bool MoveWindow(IntPtr hwnd, int x, int y, int width, int height, bool repaint);
 
     internal void Bind(AmadeusCompanion owner) { companion=owner; current=this; }
-    void OnEnable() { if(companion)current=this; }
+    sealed class HeadExtent {
+        internal SkinnedMeshRenderer mesh;
+        internal Transform head;
+        internal Vector3[] points;
+    }
+    readonly List<HeadExtent> headBounds=new List<HeadExtent>();
+    bool measuredHead;
+    void CacheHeadBounds(){
+        measuredHead=true;
+        foreach(var skin in companion.Actor.GetComponentsInChildren<SkinnedMeshRenderer>(true)){
+            if(!skin.sharedMesh || !(skin.name.StartsWith("Maid headpiece") || skin.name.Contains("chestnut crown") || skin.name.StartsWith("Face ·")))continue;
+            var mesh=skin.sharedMesh;var v=mesh.vertices;var weights=mesh.boneWeights;
+            var bone=companion.Vrm.Humanoid.GetBoneTransform(HumanBodyBones.Head);
+            int j=Array.IndexOf(skin.bones,bone);
+            if(j<0 || v.Length!=weights.Length)continue;
+            var bind=mesh.bindposes[j];
+            var points=new List<Vector3>();
+            for(int i=0;i<v.Length;i++)if(weights[i].boneIndex0==j && weights[i].weight0>.85f)points.Add(bind.MultiplyPoint3x4(v[i]));
+            if(points.Count==0)continue;
+            var hull=new HashSet<Vector3>();
+            for(int y=-1;y<=3;y++)for(int k=0;k<16;k++){
+                float a=k*.39269908f;var axis=new Vector3(Mathf.Cos(a),y*.50f,Mathf.Sin(a));float best=-1e20f;Vector3 top=points[0];
+                foreach(var vtx in points){float t=Vector3.Dot(vtx,axis);if(t>best){best=t;top=vtx;}}
+                hull.Add(top);
+            }
+            headBounds.Add(new HeadExtent{mesh=skin,head=bone,points=hull.ToArray()});
+        }
+    }
+    void FitPortrait(Camera cam){
+        if(!companion || cam!=companion.View || !cam.orthographic || !companion.Actor.GetBool("isBigScreen"))return;
+        if(!measuredHead)CacheHeadBounds();
+        float xmin=1e20f,xmax=-1e20f,top=-1e20f;
+        foreach(var bound in headBounds){
+            if(!bound.mesh.enabled || !bound.mesh.gameObject.activeInHierarchy)continue;
+            foreach(var p in bound.points){
+                var eye=cam.transform.InverseTransformPoint(companion.SkinPoint(bound.head.TransformPoint(p)));
+                xmin=Mathf.Min(xmin,eye.x);xmax=Mathf.Max(xmax,eye.x);top=Mathf.Max(top,eye.y);
+            }
+        }
+        if(xmax<xmin)return;
+        float aspect=Mathf.Max(.1f,cam.aspect);
+        float half=Mathf.Max(cam.orthographicSize,(xmax-xmin)/(.94f*2f*aspect));
+        cam.orthographicSize=half;
+        float sideMargin=half*aspect*.95f;
+        float x=Mathf.Clamp(0f,xmax-sideMargin,xmin+sideMargin);
+        float y=Mathf.Max(0f,top-half*.94f);
+        cam.transform.position+=cam.transform.right*x+cam.transform.up*y;
+    }
+    void LateUpdate(){if(companion && companion.View)FitPortrait(companion.View);}
+    void OnEnable() { if(companion)current=this; Camera.onPreCull+=FitPortrait; }
     void OnDisable() {
+        Camera.onPreCull-=FitPortrait;
         if(sizeSlider) {sizeSlider.maxValue=originalMax;sizeSlider.minValue=originalMin;sizeSlider=null;}
         if(current==this)current=null;
     }

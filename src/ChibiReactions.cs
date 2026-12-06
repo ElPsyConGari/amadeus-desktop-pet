@@ -1,7 +1,7 @@
 using UnityEngine;
 
 internal enum ChibiReactionKind { None, Think, Flustered, Drink, Type, Smile, Tsundere, Surprised, Cute, Wave, Nod, Shy, Puzzled,
-    Huffy, Glower, SideEye, Unimpressed, MaidFlustered, Doze, FoldArms, ThumbsUp }
+    Huffy, Glower, SideEye, Unimpressed, MaidFlustered, Doze, FoldArms, ThumbsUp, CheckCuff, TraceFormula, LoosenShoulders }
 
 // A temporary layer over the current humanoid pose. The gaze and eyelids are
 // handed to the companion's existing compositor so touch and natural blinks
@@ -70,6 +70,9 @@ internal sealed class ChibiReactions
     Quaternion chestBase,chestLast;
     bool chestWritten;
     ChibiReactionKind manual;
+    internal bool IdleGesture {get;private set;}
+    internal bool HasChosenReaction {get{return manual!=ChibiReactionKind.None && !IdleGesture;}}
+    float idleFadeAt=-1f;
     readonly MaidAttention maidAttention=new MaidAttention();
     bool outfitReaction;
     float began;
@@ -99,6 +102,7 @@ internal sealed class ChibiReactions
 
     internal void Play(ChibiReactionKind which,int awayFromScreenSide=0)
     {
+        IdleGesture=false;idleFadeAt=-1f;
         if(which==ChibiReactionKind.None){
             manual=ChibiReactionKind.None;
             outfitReaction=false;
@@ -113,6 +117,13 @@ internal sealed class ChibiReactions
         // before she turns away. A menu-triggered performance starts at once.
         began=Time.unscaledTime+(awayFromScreenSide==0 ? 0f : .20f);
         turnSide=awayFromScreenSide==0 ? -1f : -Mathf.Sign(awayFromScreenSide);
+    }
+
+    internal void PlayIdle(ChibiReactionKind which){
+        Play(which);IdleGesture=true;
+    }
+    internal void FadeIdle(float now){
+        if(IdleGesture && idleFadeAt<0f)idleFadeAt=now;
     }
 
     // A dress change is explicit. A lingering pointer gets one response per
@@ -149,7 +160,7 @@ internal sealed class ChibiReactions
 
     internal void OutfitChanged(bool maid)
     {
-        if(maid || outfitReaction){manual=ChibiReactionKind.None;outfitReaction=false;}
+        if(maid || outfitReaction){manual=ChibiReactionKind.None;outfitReaction=false;IdleGesture=false;}
         maidAttention.OutfitChanged(Time.unscaledTime,maid);
     }
 
@@ -195,11 +206,11 @@ internal sealed class ChibiReactions
         perch.Step(now,available,manual!=ChibiReactionKind.None,item);
         if(item!=3 || !available){laptop.End();workLook.Reset();}
         if(!available){
-            manual=ChibiReactionKind.None;
+            manual=ChibiReactionKind.None;IdleGesture=false;
             if(item==2 || item==3)props.StopProp();
             return;
         }
-        if(item==2 || item==3)manual=ChibiReactionKind.None;
+        if(item==2 || item==3){manual=ChibiReactionKind.None;IdleGesture=false;}
         var choice=item==2 ? ChibiReactionKind.Drink : item==3 ? ChibiReactionKind.Type : manual;
         if(choice==ChibiReactionKind.None || !left.shoulder || !right.shoulder || !hips || !neck)return;
         float age=item>=2 ? props.PropAge : now-began;
@@ -208,9 +219,12 @@ internal sealed class ChibiReactions
                        choice==ChibiReactionKind.Type ? 8f : choice==ChibiReactionKind.Drink ? 4.8f :
                        choice==ChibiReactionKind.Think ? 3.8f : choice==ChibiReactionKind.Flustered ? 2.65f : 3.35f;
         if(age<0f)return;
-        if(age>=duration){manual=ChibiReactionKind.None;outfitReaction=false;laptop.End();return;}
+        if(age>=duration || (IdleGesture && idleFadeAt>=0f && now>=idleFadeAt+.30f)){
+            manual=ChibiReactionKind.None;outfitReaction=false;IdleGesture=false;laptop.End();return;
+        }
         Kind=choice;
         Strength=Phrase(age,0f,.40f,duration-.65f,duration);
+        if(IdleGesture && idleFadeAt>=0f)Strength*=1f-Ramp(now,idleFadeAt,idleFadeAt+.30f);
         if(choice==ChibiReactionKind.Type){
             workLook.Step(now,age,cursor,workGaze,owner.Height);
             props.PauseNotebook(workLook.Head>.05f);
@@ -225,6 +239,29 @@ internal sealed class ChibiReactions
         var leftElbow=across*.85f-up*.70f-forward*.22f;
         float span=Vector3.Distance(left.shoulder.position,right.shoulder.position);
         switch(choice){
+            case ChibiReactionKind.CheckCuff:
+                float inspect=Phrase(age,.08f,.79f,2.18f,3.06f);
+                float smoothCuff=Phrase(age,.72f,1.20f,1.43f,1.72f)+.65f*Phrase(age,1.75f,2.01f,2.14f,2.48f);
+                var cuff=(neck.position+hips.position)*.5f + span*(across*.19f+forward*.68f);
+                left.Reach(cuff,leftElbow,inspect*Strength);
+                right.Reach(cuff+span*(-across*(.23f+.10f*smoothCuff)+up*.07f+forward*.12f),rightElbow,inspect*Strength);
+                EyePitch=-11f*inspect;HeadPitch=-6f*inspect;HeadYaw=3f*inspect;
+                break;
+            case ChibiReactionKind.TraceFormula:
+                float writing=Phrase(age,.12f,.65f,2.52f,3.16f);
+                float pen=Mathf.Clamp01((age-.58f)/1.8f);
+                var paper=right.shoulder.position+span*(forward*.80f+across*(.13f+.47f*pen)
+                    -up*(.32f+.12f*Mathf.Sin(pen*13f)));
+                right.Reach(paper,rightElbow,writing*Strength);
+                EyeYaw=Mathf.Lerp(-10f,5f,pen)*writing;EyePitch=-4f*writing;
+                HeadRoll=-2.7f*writing;HeadYaw=EyeYaw*.35f;
+                break;
+            case ChibiReactionKind.LoosenShoulders:
+                float spread=Phrase(age,.12f,.94f,1.82f,2.92f);
+                left.Reach(left.shoulder.position+span*(across*.75f-up*.41f+forward*.30f),leftElbow,spread*Strength);
+                right.Reach(right.shoulder.position+span*(-across*.75f-up*.44f+forward*.26f),rightElbow,spread*Strength);
+                HeadPitch=4f*spread;HeadRoll=2.6f*spread;LidLeft=LidRight=.41f*spread;
+                break;
             case ChibiReactionKind.Wave:
                 SetActivityFace(ChibiReactionKind.Smile,.67f*Phrase(age,.30f,.64f,1.12f,1.60f));
                 if(right.elbow && right.hand){

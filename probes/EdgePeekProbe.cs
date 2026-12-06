@@ -100,6 +100,8 @@ public static partial class AmadeusProbe
                 bool pass=free && c.Edge.Side==side && fraction>=.45f && fraction<=.60f &&
                     palmInside>=-2 && palmInside<=Mathf.Max(4f,width*.075f);
                 float skinRatio=SaveEdgeCapture(side,(edge-pos.x)/sx,body,palmPoint);
+                bool curious=c.PresentedFace==ChibiReactionKind.Puzzled && ActualShape(c,"Expression Puzzled")>20f;
+                result["curiousPeek"]=curious;pass&=curious;
                 result["visiblePalmSkin"]=skinRatio;pass&=skinRatio>.30f;
                 e=EdgeBodyPress(c,move,-side);
                 bool freed=c.Edge.IsDragging && c.Edge.Side==0;

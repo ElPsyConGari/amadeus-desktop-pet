@@ -398,7 +398,12 @@ internal sealed class ChibiRestPose : MonoBehaviour
             floor=Mathf.Max(0f,row);
         }else if(!ReclinedOnEdge && !sleepingInSkirt && !titleBody)ClearSeatCloth();
         float limit=floor+2f*pixel;
-        if(onEdge || support.y<limit || p.y<limit || windowPerch || titleBody){
+        // In free space the native macaron and its rider form one animated
+        // assembly. Lift the pair only if the shell crosses the client floor.
+        // Pinning a moving shell downward while lifting the body creates two
+        // competing anchors on alternate frames.
+        bool freePad=seatedOnPad && !onEdge && !onApp;
+        if(onEdge || support.y<limit || (!freePad && p.y<limit) || windowPerch || titleBody){
             pivot=skinHips.position;authoredHips=skinHips.localPosition;authoredRotation=skinHips.localRotation;
             float bodyRow=limit;
             if(titleBody || (marked && sideLedge)){
@@ -421,6 +426,10 @@ internal sealed class ChibiRestPose : MonoBehaviour
                 float minimumShift=Mathf.Max(0f,limit-p.y);
                 lowest=pelvis;p=camera.WorldToScreenPoint(pelvis);
                 bodyRow=Mathf.Lerp(p.y+minimumShift,appRow.Value+.1f*pixel,Mathf.SmoothStep(0f,1f,perchSupport));
+            }else if(freePad){
+                lowest=pad;p=support;bodyRow=Mathf.Max(p.y,limit);
+                var lift=camera.ScreenToWorldPoint(new Vector3(p.x,bodyRow,p.z))-pad;
+                cushion.Follow(lift,skinHips);
             }else if(seatedOnPad){
                 // BarObject animates on a separate hierarchy. Solve its base
                 // and the avatar seat independently to avoid a feedback loop.

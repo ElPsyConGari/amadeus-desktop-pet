@@ -7,7 +7,8 @@ using UnityEngine;
 
 public static partial class AmadeusProbe
 {
-    public static readonly bool ActivityCheck=Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-activity-check")>=0 ||
+    public static bool IdleCheck {get{return Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-idle-check")>=0;}}
+    public static readonly bool ActivityCheck=DetailCheck || IdleCheck || Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-activity-check")>=0 ||
         Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-edge-check")>=0 ||
         Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-hairline-check")>=0 ||
         Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-emotes-check")>=0 ||
@@ -25,6 +26,8 @@ public static partial class AmadeusProbe
     }
 
     public static IEnumerator CheckActivities(AmadeusCompanion c){
+        if(DetailCheck){yield return CheckDetails(c);yield break;}
+        if(IdleCheck){yield return CheckIdleLife(c);yield break;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-hairline-check")>=0){yield return CheckHairline(c);yield break;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-edge-check")>=0){yield return CheckEdge(c);yield break;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-emotes-check")>=0){
@@ -125,5 +128,79 @@ public static partial class AmadeusProbe
         result["passed"]=ok;
         File.WriteAllText(Path.Combine(Output,"activity-check.json"),result.ToString());
         Application.Quit();
+    }
+
+    static IEnumerator CheckIdleLife(AmadeusCompanion c){
+        var report=new JObject();bool pass=false;
+        var window=Kirurobo.UniWindowController.current;
+        var far=new Vector2(-3000,-3000);
+        DetailPhase(far,Vector2.zero,false);
+        try{
+            yield return new WaitForSecondsRealtime(2f);
+            var handler=AvatarBigScreenHandler.ActiveHandlers.FirstOrDefault(x=>x && x.avatarAnimator==c.Actor);
+            var movers=UnityEngine.Object.FindObjectsByType<AvatarLocomotionController>(FindObjectsSortMode.None)
+                .Where(x=>x && x.isActiveAndEnabled && x.Animator==c.Actor).ToArray();
+            if(!window || !handler || !BindProbeWindow(window,handler,report) || movers.Length==0){report["error"]="Missing native walking fixture";yield break;}
+            bool enabledByProfile=movers.Any(m=>m.EnableLocomotion);
+            report["enabledByProfile"]=enabledByProfile;
+            foreach(var m in movers){
+                typeof(AvatarLocomotionController).GetField("_hwnd",Private).SetValue(m,new IntPtr((long)report["unityWindow"]));
+                m.EnableLocomotion=true;m.OnlyMoveWhenFocused=false;
+            }
+            var monitor=MonitorFor(WindowRect(window));
+            window.windowPosition=monitor.center-(Vector2)c.View.WorldToScreenPoint(c.EyesWorld)*window.clientSize.x/Screen.width;
+            yield return new WaitForSecondsRealtime(.35f);
+            var start=window.windowPosition;
+            foreach(var m in movers)m.DebugTriggerWalkNow=true;
+            yield return new WaitForSecondsRealtime(.55f);
+            bool quiet=Vector2.Distance(start,window.windowPosition)<2f && !c.Actor.GetBool("WalkLeft") && !c.Actor.GetBool("WalkRight");
+            report["noEarlyWalk"]=quiet;
+            foreach(var m in movers)m.DebugTriggerWalkNow=false;
+            var walk=typeof(AmadeusCompanion).GetField("nextStroll",Private);
+            var gestureTime=typeof(AmadeusCompanion).GetField("nextIdleGesture",Private);
+            bool ambled=false,interrupted=false,gesture=false;
+            if(walk!=null && gestureTime!=null){
+                gestureTime.SetValue(c,Time.unscaledTime-1f);
+                yield return new WaitForSecondsRealtime(.55f);
+                gesture=c.Reactions.Active;
+                DetailPhase(c.Eyes,Vector2.zero,false);yield return new WaitForSecondsRealtime(.55f);
+                gesture &=!c.Reactions.Active;
+                DetailPhase(far,Vector2.zero,false);yield return new WaitForSecondsRealtime(.3f);
+                walk.SetValue(c,Time.unscaledTime-1f);start=window.windowPosition;
+                foreach(var m in movers)typeof(AvatarLocomotionController).GetField("_nextDecisionTime",Private).SetValue(m,Time.unscaledTime-1f);
+                float until=Time.unscaledTime+3f;
+                while(Time.unscaledTime<until && !ambled){
+                    yield return new WaitForEndOfFrame();
+                    ambled=(c.Actor.GetBool("WalkLeft") || c.Actor.GetBool("WalkRight")) && Mathf.Abs(window.windowPosition.x-start.x)>3f;
+                }
+                DetailPhase(c.Eyes,Vector2.zero,false);yield return new WaitForSecondsRealtime(.35f);
+                var stopped=window.windowPosition;yield return new WaitForSecondsRealtime(.45f);
+                interrupted=ambled && Vector2.Distance(stopped,window.windowPosition)<2f && !c.Actor.GetBool("WalkLeft") && !c.Actor.GetBool("WalkRight");
+            }
+            report["idleGestureAndInterruption"]=gesture;report["walkMovedWindow"]=ambled;report["approachStopsWalk"]=interrupted;
+            foreach(var m in movers)m.EnableLocomotion=false;
+            DetailPhase(far,Vector2.zero,false);c.Reactions.Play(ChibiReactionKind.Doze);
+            yield return new WaitForSecondsRealtime(1.4f);
+            yield return SocialClick(c.Eyes+Vector2.up*c.Height*.13f);
+            float end=Time.unscaledTime+.58f;bool woke=false;
+            while(Time.unscaledTime<end){yield return new WaitForEndOfFrame();
+                woke |= c.PresentedFace==ChibiReactionKind.Surprised && ActualShape(c,"Expression Surprised")>18f;}
+            report["wokeWithSurprise"]=woke;
+            DetailPhase(far,Vector2.zero,false);
+            c.Actor.SetBool("isSitting",true);c.Actor.CrossFadeInFixedTime("Base Layer.Sitting",0f,0);
+            yield return new WaitForSecondsRealtime(.45f);
+            foreach(var m in movers)m.EnableLocomotion=true;
+            if(gestureTime!=null)gestureTime.SetValue(c,Time.unscaledTime-1f);
+            if(walk!=null)walk.SetValue(c,Time.unscaledTime-1f);
+            var seatPos=window.windowPosition;yield return new WaitForSecondsRealtime(.55f);
+            bool sits=c.Actor.GetCurrentAnimatorStateInfo(0).IsName("Base Layer.Sitting");
+            bool sittingGesture=sits && AmadeusCompanion.CanPlaySeated(c.Reactions.Kind) &&
+                !c.Actor.GetBool("WalkLeft") && !c.Actor.GetBool("WalkRight") && Mathf.Abs(window.windowPosition.x-seatPos.x)<2f;
+            report["seated"]=sits;report["seatedGestureWithoutWalking"]=sittingGesture;
+            pass=enabledByProfile && quiet && gesture && ambled && interrupted && woke && sittingGesture;
+        }finally{
+            detailDrive=detailHeld=detailPrevious=false;
+            report["passed"]=pass;File.WriteAllText(Path.Combine(Output,"idle-check.json"),report.ToString());Application.Quit();
+        }
     }
 }

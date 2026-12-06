@@ -14,7 +14,7 @@ public static partial class AmadeusProbe
     public static readonly bool ArmholeCheck=Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-armhole-check")>=0;
     public static readonly bool SleeveCheck=Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-sleeve-check")>=0;
     public static readonly bool SocialCheck=Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-social-check")>=0;
-    public static readonly bool GestureCheck=SocialCheck || SleeveCheck || ArmholeCheck || Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-activity-check")>=0 || Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-gesture-check")>=0;
+    public static readonly bool GestureCheck=DetailCheck || IdleCheck || SocialCheck || SleeveCheck || ArmholeCheck || Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-activity-check")>=0 || Array.IndexOf(Environment.GetCommandLineArgs(),"--amadeus-gesture-check")>=0;
     static string gesture="settle";
     static float began;
     static bool buttonBefore;
@@ -214,18 +214,18 @@ public static partial class AmadeusProbe
         yield return new WaitForSecondsRealtime(.5f);
         var segments=circle.transform.Find("Buttons").GetComponentsInChildren<Xamin.Button>().Where(b=>b.id==ChibiRotationMenu.EntryId).ToArray();
         bool hasOldEntry=circle.transform.Find("Buttons").GetComponentsInChildren<Xamin.Button>().Any(b=>b.id=="amadeus-lighting");
-        bool entryOnly=segments.Length==1 && !hasOldEntry && !appearance.TabOpen && (!appearance.Dimmer || !appearance.Dimmer.isActiveAndEnabled);
+        bool entryOnly=segments.Length==1 && !hasOldEntry && !appearance.TabOpen && (!appearance.BrightnessSlider || !appearance.BrightnessSlider.isActiveAndEnabled);
         data["lightingEntryOnly"]=entryOnly;
         if(entryOnly)segments[0].ExecuteAction();
         yield return new WaitForSecondsRealtime(.35f);
-        bool visible=appearance.TabOpen && appearance.AngleSlider && appearance.AngleSlider.isActiveAndEnabled && appearance.Brighter && appearance.Dimmer && appearance.Brighter.isActiveAndEnabled && appearance.Dimmer.isActiveAndEnabled;
+        bool visible=appearance.TabOpen && appearance.AngleSlider && appearance.AngleSlider.isActiveAndEnabled && appearance.BrightnessSlider && appearance.BrightnessSlider.isActiveAndEnabled;
         data["brightnessControls"]=visible;
         bool navigated=false;
         if(visible) {
             lighting.SetLevel(3,false);
-            bool reached=ClickLightingButton(appearance.Brighter);
+            bool reached=TurnSlider(appearance.BrightnessSlider,4f/8f);
             bool up=lighting.Level==4 && ChibiLighting.ReadLevel()==4;
-            reached=ClickLightingButton(appearance.Dimmer) && reached;
+            reached=TurnSlider(appearance.BrightnessSlider,3f/8f) && reached;
             data["persistedChanges"]=up && lighting.Level==3 && ChibiLighting.ReadLevel()==3;
             data["percentLabel"]=appearance.BrightnessValue ? appearance.BrightnessValue.text : "";
             reached=ClickLightingButton(appearance.BackButton) && reached;

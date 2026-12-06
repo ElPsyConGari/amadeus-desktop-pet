@@ -3,7 +3,7 @@
   "windowSizeState": 0, "avatarSize": 0.5, "fpsLimit": 45, "isTopmost": true,
   "enableMouseTracking": true, "headBlend": 0.9, "eyeBlend": 1.0, "spineBlend": 0.5,
   "enableHandHolding": true, "enableWindowSitting": true, "enableIK": true,
-  "idleSwitchTime": 6.5, "idleTransitionTime": 0.85, "enableLocomotion": false,
+  "idleSwitchTime": 6.5, "idleTransitionTime": 0.85, "enableLocomotion": true,
   "enableRandomAvatar": false, "enableRandomMessages": false, "startWithWindows": false,
   "enableDiscordRPC": false, "enableMinecraftMessages": false, "enableFeedSystem": false,
   "enableDancing": false, "enableDanceSwitch": false, "enableParticles": false,

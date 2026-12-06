@@ -11,6 +11,7 @@ using UnityEngine.EventSystems;
 public static partial class AmadeusProbe
 {
     static bool detailDrive,detailHeld,detailPrevious;
+    internal static bool SimulatingPointer {get{return detailDrive;}}
     static Vector2 detailStart,detailOffset;
     static float detailBegan,detailTravelEnd=.46f;
 
