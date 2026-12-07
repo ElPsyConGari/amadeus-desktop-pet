@@ -21,10 +21,11 @@ internal sealed class Install
     const string ModelName = "qwen2.5-coder-7b-instruct-q4_k_m.gguf";
     const string ModelUrl = "https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF/resolve/13fb94bfda8c8cf22497dc57b78f391a9acb426a/" + ModelName;
     const string ChatHash = "509287F78CB4D4CF6B3843734733B914B2C158E43E22A7F4BF5E963800894D3C";
-    // Keep the public release at 0.1.1 while upgrading existing installations once.
-    const string PackageVersion = "0.1.1-reset.1";
+    const string PackageVersion = "0.1.2-study.1";
     const string PreviousEngineHash = "4DDE9ADC27AE4EFE2FEE8945F62ED0A69AB6451B51F48A92449AEFA6481C2662";
     const string PreviewEngineHash = "48BA0EFE088D54B1667C5864D42030B470CF9C2F3D5209DB108F38FFC46372A0";
+    const string ResetCleanHash = "53B49171C2141A162DDBB5CEA8ECA61B280DDF956851F7B467D316D0128108DC";
+    const string ResetUpgradeHash = "35582D6326747ADD495DCD51323D3ABC552A62FF4F5DD0DC2F134A3DB60731F9";
     const string PreviousChatHash = "C87BEA708B0F73C1CF9FCB10F207153519886B62EA810D3B4C81174AD4AECA64";
     // Keep the runtime path stable: existing profiles point to this avatar.
     string Runtime { get { return Path.Combine(Root, "runtime-0.1.0"); }}
@@ -110,7 +111,8 @@ internal sealed class Install
             const string managedPath="MateEngineX_Data/Managed";
             string currentManaged=Path.Combine(Runtime,managedPath);
             string installedAssembly=Path.Combine(currentManaged,"Assembly-CSharp.dll");
-            bool patchInstalled=upgrade && (MatchesHash(installedAssembly,PreviousEngineHash) || MatchesHash(installedAssembly,PreviewEngineHash))
+            bool wired=upgrade && (MatchesHash(installedAssembly,ResetCleanHash) || MatchesHash(installedAssembly,ResetUpgradeHash));
+            bool patchInstalled=upgrade && (wired || MatchesHash(installedAssembly,PreviousEngineHash) || MatchesHash(installedAssembly,PreviewEngineHash))
                 && MatchesHash(Path.Combine(currentManaged,"undream.llmunity.Runtime.dll"),PreviousChatHash);
             var archive=patchInstalled ? null : Fetch(EngineName,EngineUrl,EngineHash,"首次准备：从 Mate Engine 官方下载（约 831 MB）",report);
             report(upgrade ? "正在更新红莉栖和互动模块…" : "正在解压引擎、安装红莉栖…",-1);
@@ -142,7 +144,8 @@ internal sealed class Install
                 File.Copy(Path.Combine(pack,"AmadeusDesk.dll"),extension);
                 string assembly=Path.Combine(managed,"Assembly-CSharp.dll");
                 string chat=Path.Combine(managed,"undream.llmunity.Runtime.dll");
-                if(patchInstalled) Wire(pack,currentManaged,assembly,extension,assembly+".new","--reset-only");
+                if(wired && patchInstalled) File.Copy(assembly,assembly+".new");
+                else if(patchInstalled) Wire(pack,currentManaged,assembly,extension,assembly+".new","--reset-only");
                 else {
                     Wire(pack,upgrade ? currentManaged : managed,assembly,extension,assembly+".new");
                     Wire(pack,chat,chat+".new",extension);

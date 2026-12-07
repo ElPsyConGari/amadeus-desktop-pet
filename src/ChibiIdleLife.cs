@@ -4,9 +4,9 @@ using UnityEngine;
 public sealed partial class AmadeusCompanion
 {
     static readonly ChibiReactionKind[] SeatedGestures={ChibiReactionKind.Think,ChibiReactionKind.Doze,
-        ChibiReactionKind.CheckCuff,ChibiReactionKind.TraceFormula};
+        ChibiReactionKind.CheckCuff,ChibiReactionKind.SketchNotes};
     static readonly ChibiReactionKind[] StandingGestures={ChibiReactionKind.Think,ChibiReactionKind.FoldArms,
-        ChibiReactionKind.Doze,ChibiReactionKind.CheckCuff,ChibiReactionKind.TraceFormula,ChibiReactionKind.LoosenShoulders};
+        ChibiReactionKind.Doze,ChibiReactionKind.CheckCuff,ChibiReactionKind.TraceFormula,ChibiReactionKind.SketchNotes,ChibiReactionKind.LoosenShoulders};
     ChibiReactionKind lastIdleGesture;
     internal static bool CanPlaySeated(ChibiReactionKind kind){return System.Array.IndexOf(SeatedGestures,kind)>=0;}
     bool quietPeriod,wasSeated,allowStroll,wasStrolling;

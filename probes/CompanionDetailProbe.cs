@@ -40,12 +40,18 @@ public static partial class AmadeusProbe {
             wear.Invoke(c.Wardrobe,new object[]{0,false});
             info["labMiss"]=c.Ears.Hit(c.Ears.SamplePoint(1))==0;
             var idle=new JObject();info["idle"]=idle;
-            foreach(var k in new[]{ChibiReactionKind.CheckCuff,ChibiReactionKind.TraceFormula,ChibiReactionKind.LoosenShoulders}){
+            foreach(var k in new[]{ChibiReactionKind.CheckCuff,ChibiReactionKind.TraceFormula,ChibiReactionKind.SketchNotes,ChibiReactionKind.LoosenShoulders}){
                 var wrist=c.Actor.GetBoneTransform(HumanBodyBones.RightHand);
                 var hip=c.Actor.GetBoneTransform(HumanBodyBones.Hips);var rest=hip.InverseTransformPoint(wrist.position);
                 c.Reactions.PlayIdle(k);yield return new WaitForSecondsRealtime(1.18f);
                 idle[k.ToString()]=c.Reactions.Kind==k && Vector3.Distance(rest,hip.InverseTransformPoint(wrist.position))>.03f;
+                bool writing=k==ChibiReactionKind.TraceFormula || k==ChibiReactionKind.SketchNotes;
+                if(writing){
+                    var prop=GameObject.Find("Kurisu study props");
+                    idle[k.ToString()]=(bool)idle[k.ToString()] && prop && prop.GetComponent<MeshFilter>().sharedMesh.vertexCount>20;
+                }
                 DetailPhase(c.Eyes,Vector2.zero,false);yield return new WaitForSecondsRealtime(.45f);
+                if(writing)idle[k.ToString()]=(bool)idle[k.ToString()] && !GameObject.Find("Kurisu study props");
                 DetailPhase(far,Vector2.zero,false);yield return new WaitForSecondsRealtime(.20f);
             }
             var target=mon.center+new Vector2(mon.width*.30f,mon.height*.10f);

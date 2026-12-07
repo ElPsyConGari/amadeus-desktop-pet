@@ -144,6 +144,7 @@ public sealed partial class AmadeusCompanion : MonoBehaviour
             Turntable=new ChibiTurntable(this);
             RotationMenu=gameObject.AddComponent<ChibiRotationMenu>();RotationMenu.Bind(this);
             UtilitiesMenu=gameObject.AddComponent<ChibiUtilitiesMenu>();
+            if(Reactions!=null)Reactions.Study.Dispose();
             Reactions=new ChibiReactions(this);
             hands=a.GetComponentsInChildren<SkinnedMeshRenderer>().FirstOrDefault(r=>r.name=="Little hands");
             if(hands && hands.sharedMesh)thumbShape=ShapeIndex(hands.sharedMesh,"Gesture Thumbs Up");
@@ -433,12 +434,12 @@ public sealed partial class AmadeusCompanion : MonoBehaviour
         PresentedFace=ChibiReactionKind.None;PresentedStrength=0f;pinchFaceWeight=0f;
         cheekPokes=0;pokeSide=0;pokeAt=patUntil=smileUntil=pickupAt=-10f;wasCarried=false;
         if(Edge!=null){Edge.RestorePose();Edge.Cancel();}
-        if(Reactions!=null)Reactions.RestorePose();
+        if(Reactions!=null){Reactions.RestorePose();Reactions.Study.Hide();}
         if(hands && thumbShape>=0)hands.SetBlendShapeWeight(thumbShape,0f);
         if(FaceEmotes!=null)FaceEmotes.Set(ChibiReactionKind.None,0);
         if(expressionMark!=null)expressionMark.Hide();
     }
-    void OnDestroy() {if(FaceEmotes!=null)FaceEmotes.Dispose();if(Pinch!=null)Pinch.Dispose();if(expressionMark!=null)expressionMark.Dispose();}
+    void OnDestroy() {if(Reactions!=null)Reactions.Study.Dispose();if(FaceEmotes!=null)FaceEmotes.Dispose();if(Pinch!=null)Pinch.Dispose();if(expressionMark!=null)expressionMark.Dispose();}
     internal void TriggerFaceTap(int zone) {
         if(!chibi || (zone!=1 && zone!=-1 && zone!=2))return;
         float now=Time.unscaledTime;
@@ -602,6 +603,7 @@ public sealed partial class AmadeusCompanion : MonoBehaviour
             bool maidFree=maid && attentionFree && !upButton && !WindowSeatGesture && !ReclinedOnEdge &&
                 (Ears==null || Ears.Selected==0) && now-pokeAt>.65f && now>smileUntil && (Pinch==null || Pinch.Strength<.035f);
             Reactions.Step(now,available,cursor,workGaze,maidFree,maid && enabled && AtHead(cursor));
+            if(Reactions.Kind!=ChibiReactionKind.TraceFormula && Reactions.Kind!=ChibiReactionKind.SketchNotes)Reactions.Study.Hide();
             if(hands && thumbShape>=0){
                 float weight=100f*Reactions.ThumbPose;
                 if(!Mathf.Approximately(hands.GetBlendShapeWeight(thumbShape),weight))hands.SetBlendShapeWeight(thumbShape,weight);

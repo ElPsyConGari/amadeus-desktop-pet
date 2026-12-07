@@ -6,6 +6,8 @@
 
 **[下载 Windows 试玩版（双击运行）](https://github.com/ElPsyConGari/amadeus-desktop-pet/releases/latest/download/Amadeus-Kurisu-Windows-x64.exe)** · [所有版本](https://github.com/ElPsyConGari/amadeus-desktop-pet/releases)
 
+**[下载安卓版 APK](https://github.com/ElPsyConGari/amadeus-desktop-pet/releases/latest/download/Amadeus-Kurisu-Android.apk)**。安装后可以直接玩。想让她待在其他应用上方，可以在「设置」里调整大小，再点「桌面悬浮」。
+
 **实机演示视频**　[B 站视频一](https://www.bilibili.com/video/BV1H4kHzpEAt/) · [B 站视频二](https://www.bilibili.com/video/BV18J15zREbQ/)
 
 

@@ -1,7 +1,7 @@
 using UnityEngine;
 
 internal enum ChibiReactionKind { None, Think, Flustered, Drink, Type, Smile, Tsundere, Surprised, Cute, Wave, Nod, Shy, Puzzled,
-    Huffy, Glower, SideEye, Unimpressed, MaidFlustered, Doze, FoldArms, ThumbsUp, CheckCuff, TraceFormula, LoosenShoulders }
+    Huffy, Glower, SideEye, Unimpressed, MaidFlustered, Doze, FoldArms, ThumbsUp, CheckCuff, TraceFormula, LoosenShoulders, SketchNotes }
 
 // A temporary layer over the current humanoid pose. The gaze and eyelids are
 // handed to the companion's existing compositor so touch and natural blinks
@@ -62,6 +62,7 @@ internal sealed class ChibiReactions
     readonly Arm left,right;
     readonly ChibiLaptopPose laptop;
     readonly ChibiTypingAttention workLook=new ChibiTypingAttention();
+    internal readonly ChibiStudy Study=new ChibiStudy();
     internal float WorkEyeAttention {get{return workLook.Eyes;}}
     internal float WorkHeadAttention {get{return workLook.Head;}}
     readonly ChibiWindowPerch perch;
@@ -217,6 +218,7 @@ internal sealed class ChibiReactions
         float duration=choice==ChibiReactionKind.Doze ? 5.60f : choice==ChibiReactionKind.FoldArms ? 4.20f :
                        choice==ChibiReactionKind.ThumbsUp ? 3.0f : choice==ChibiReactionKind.Wave ? 2.0f : choice==ChibiReactionKind.Nod ? 2.05f :
                        choice==ChibiReactionKind.Type ? 8f : choice==ChibiReactionKind.Drink ? 4.8f :
+                       choice==ChibiReactionKind.TraceFormula || choice==ChibiReactionKind.SketchNotes ? 7.8f :
                        choice==ChibiReactionKind.Think ? 3.8f : choice==ChibiReactionKind.Flustered ? 2.65f : 3.35f;
         if(age<0f)return;
         if(age>=duration || (IdleGesture && idleFadeAt>=0f && now>=idleFadeAt+.30f)){
@@ -248,13 +250,11 @@ internal sealed class ChibiReactions
                 EyePitch=-11f*inspect;HeadPitch=-6f*inspect;HeadYaw=3f*inspect;
                 break;
             case ChibiReactionKind.TraceFormula:
-                float writing=Phrase(age,.12f,.65f,2.52f,3.16f);
-                float pen=Mathf.Clamp01((age-.58f)/1.8f);
-                var paper=right.shoulder.position+span*(forward*.80f+across*(.13f+.47f*pen)
-                    -up*(.32f+.12f*Mathf.Sin(pen*13f)));
-                right.Reach(paper,rightElbow,writing*Strength);
-                EyeYaw=Mathf.Lerp(-10f,5f,pen)*writing;EyePitch=-4f*writing;
-                HeadRoll=-2.7f*writing;HeadYaw=EyeYaw*.35f;
+            case ChibiReactionKind.SketchNotes:
+                float pause,penX;
+                Study.Draw(owner,choice==ChibiReactionKind.TraceFormula,age,Strength,left,right,across,up,forward,rightElbow,leftElbow,out pause,out penX);
+                EyeYaw=Mathf.Lerp(-9,4,penX)*(1-pause);EyePitch=Mathf.Lerp(-12,2,pause);
+                HeadPitch=Mathf.Lerp(-7,2,pause);HeadYaw=EyeYaw*.45f;HeadRoll=-2;
                 break;
             case ChibiReactionKind.LoosenShoulders:
                 float spread=Phrase(age,.12f,.94f,1.82f,2.92f);
